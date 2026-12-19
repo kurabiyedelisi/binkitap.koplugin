@@ -4,7 +4,7 @@ Kobo'da (ya da KOReader çalışan herhangi bir e-okuyucuda) okuduğun kitabı 1
 
 > Bu eklenti 1000Kitap'ın resmi bir ürünü değildir. Sitenin kendi kullandığı bağlantılarla çalışır; 1000Kitap tarafında bir değişiklik olursa eklentinin de güncellenmesi gerekebilir.
 
-**Sürüm:** 1.3.11 · **Gerekenler:** KOReader 2024.07 ya da daha yenisi, bir 1000Kitap hesabı
+**Sürüm:** 1.3.12 · **Gerekenler:** KOReader 2024.07 ya da daha yenisi, bir 1000Kitap hesabı
 
 ## Neler yapar
 
@@ -218,7 +218,7 @@ Açınca sırada bekleyen kendiliğinden işler silinir. Hayalet modundayken yap
 
 - Wi-Fi kapalıyken yaptığın her şey sıraya girer.
 - **Toplu işler arka planda gider.** Bir seferde 5'ten fazla iş sıraya girerse (kitaplığa toplu ekleme, toplu "Okudum", vurgu aktarımı gibi) ekran meşgul edilmez: işler birer birer, birkaç saniye arayla gönderilir; sayfa yeni çevrildiyse biraz beklenir. Wi-Fi giderse durur, gelince ya da KOReader yeniden açılınca kaldığı yerden sürer. Bitince kısa bir özet görünür.
-- **Bekleyen gönderiler** menüde kaç iş kaldığını ve arka planda gönderim sürüyorsa bunu gösterir. Dokununca beklemeden hepsini hemen gönderir, basılı tutunca sırayı temizler.
+- **Bekleyen gönderiler** menüde kaç iş kaldığını ve arka planda gönderim sürüyorsa bunu gösterir. Dokununca beklemeden hepsini hemen gönderir ve ekranda her işte ne gönderildiğini yazar (ör. "alıntı: …", "durum: Kitap → Okuyorum"); dokunarak durdurabilirsin. Basılı tutunca sırayı temizler.
 - **Uykuya geçerken gönderim:** Cihaz uykuya geçerken Wi-Fi açıksa sıradaki birkaç iş (en fazla 5, en fazla 8 saniye) hemen gönderilir. Kalanlar cihaz uyanınca ya da Wi-Fi bağlanınca sürer. **Ayarlar → Uykuya geçerken bekleyenleri gönder** ile kapatılabilir.
 - **İhtiyaç anında Wi-Fi** açıksa kitabı kapattığında Wi-Fi'yi açar, gönderir, kapatır.
 - KOReader'ın hareket ayarlarında beş eylem var: **1000Kitap: ekranı aç**, **1000Kitap: bekleyenleri gönder**, **1000Kitap: Okuyacaklarıma ekle**, **1000Kitap: ileti yaz**, **1000Kitap: ne okusam?** Kobo için üç eylem daha: **Kobo: şimdi senkronize et**, **Kobo senkron menüsü**, **Kobo'da notlu kitaplar**.

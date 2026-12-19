@@ -3,6 +3,12 @@
 -- indirip boş bir ortamda okur, bu yüzden burada kod çalıştırılmaz.
 return {
     {
+        surum = "1.3.12",
+        maddeler = {
+            "Bekleyen gönderiler elle gönderilirken ekranda her işte ne gittiği yazar (ör. alıntı, durum, puan). Dokunarak durdurabilirsin; kalanlar sırada bekler.",
+        },
+    },
+    {
         surum = "1.3.11",
         maddeler = {
             "Hayalet modu: 1000Kitap'a kendiliğinden hiçbir şey gitmez. Okuma durumu (Okuyorum, Okudum…), sayfa ilerlemesi, okuma seansları, renkle otomatik alıntılar, kitaplığa ekleme ve bitiş ekranı durur. Elle yaptıkların (alıntı gönder, durumu ayarla, sayfamı gönder, puan…) yine gider.",

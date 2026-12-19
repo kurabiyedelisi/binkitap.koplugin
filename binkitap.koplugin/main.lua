@@ -2171,7 +2171,36 @@ function BinKitap:sirayiGonder(yeni_is_sayisi)
     NetworkMgr:runWhenOnline(function() self:kuyruguGonder(false) end)
 end
 
-function BinKitap:kuyruguGonder(sessiz, bitince)
+--- Bekleyen bir işin ekranda gösterilen kısa adı: ne gönderildiğini belli eder.
+local function ogeEtiketi(oge)
+    local ad = oge.kitap_adi or "?"
+    local tur = oge.tur
+    if tur == "alinti" then
+        return T(_("alıntı: “%1” (%2)"), kisalt(oge.soz or "", 50), ad)
+    elseif tur == "ozel_not" then
+        return T(_("gizli alıntı: “%1” (%2)"), kisalt(oge.metin or "", 50), ad)
+    elseif tur == "ileti" then
+        return T(_("ileti: “%1”"), kisalt(oge.metin or "", 60))
+    elseif tur == "durum" then
+        return T(_("durum: %1 → %2"), ad, Api.DURUM_ADI[oge.durum] or "?")
+    elseif tur == "puan" then
+        return T(_("puan: %1 (%2)"), ad, tostring(oge.puan or "?"))
+    elseif tur == "ilerleme" then
+        return T(_("sayfa ilerlemesi: %1"), ad)
+    elseif tur == "seans" then
+        return T(_("okuma seansı: %1"), ad)
+    elseif tur == "inceleme" then
+        return T(_("inceleme: %1"), ad)
+    elseif tur == "kitaplik_ekle" then
+        return T(_("kitaplığa ekle: %1"), ad)
+    elseif tur == "kitaplik_cikar" then
+        return T(_("kitaplıktan çıkar: %1"), ad)
+    end
+    return ad
+end
+
+--- ayrintili: elle istenen gönderimde (Bekleyen gönderiler) her işte ekranda ne gönderildiğini gösterir.
+function BinKitap:kuyruguGonder(sessiz, bitince, ayrintili)
     local function son()
         if bitince then bitince() end
     end
@@ -2188,12 +2217,14 @@ function BinKitap:kuyruguGonder(sessiz, bitince)
     local sayac, durum_mesajlari, hatalar = {}, {}, {}
     local toplam, yapilan, iptal = #self:kuyruk(), 0, false
     local kutu, kapatiyorum
-    local ilerleme_goster = not sessiz and toplam >= 10
-    local function goster()
+    local ilerleme_goster = not sessiz and (ayrintili or toplam >= 10)
+    local function goster(etiket)
         if kutu then kapatiyorum = true; UIManager:close(kutu); kapatiyorum = false end
         local k
+        local metin = T(_("1000Kitap'a gönderiliyor… %1\n\n%2 / %3"), BinKitap.yuzde(yapilan, toplam), yapilan, toplam)
+        if etiket then metin = metin .. "\n\n" .. T(_("Şu an: %1"), etiket) end
         k = InfoMessage:new{
-            text = T(_("1000Kitap'a gönderiliyor… %1\n\n%2 / %3\n\nDurdurmak için dokun; kalanlar sırada bekler."), BinKitap.yuzde(yapilan, toplam), yapilan, toplam),
+            text = metin .. "\n\n" .. _("Durdurmak için dokun; kalanlar sırada bekler."),
             dismiss_callback = function()
                 if kapatiyorum then return end
                 if kutu == k then kutu = nil end
@@ -2250,6 +2281,7 @@ function BinKitap:kuyruguGonder(sessiz, bitince)
         local yer = self:siradakiYer(k)
         local oge = yer and k[yer]
         if not oge then return bitir() end
+        if ayrintili then goster(ogeEtiketi(oge)) end
         local ok, sonuc, err, tur = pcall(function() return self:ogeGonder(oge) end)
         if ok and not sonuc and tur == "sunucu" and BinKitap.gunlukSinirMi(err) then
             -- sırada kalsın; bu tür bugün bir daha denenmez, diğer işler sürer
@@ -2276,7 +2308,7 @@ function BinKitap:kuyruguGonder(sessiz, bitince)
             yazilmadi = 0
         end
         yapilan = yapilan + 1
-        if ilerleme_goster and (yapilan == 1 or yapilan % 5 == 0) then goster() end
+        if ilerleme_goster and not ayrintili and (yapilan == 1 or yapilan % 5 == 0) then goster() end
         if sonuc then
             if oge.tur == "durum" then
                 if not sonuc.atlandi then
@@ -2307,7 +2339,7 @@ function BinKitap:kuyruguGonder(sessiz, bitince)
             bitir()
         end
     end
-    if ilerleme_goster then goster() end
+    if ilerleme_goster and not ayrintili then goster() end
     sonraki()
 end
 
@@ -2460,7 +2492,7 @@ function BinKitap:onNetworkConnected()
 end
 
 function BinKitap:onBinKitapSimdiGonder()
-    NetworkMgr:runWhenOnline(function() self:kuyruguGonder(false) end)
+    NetworkMgr:runWhenOnline(function() self:kuyruguGonder(false, nil, true) end)
     return true
 end
 
@@ -2740,7 +2772,7 @@ function BinKitap:bekleyenlerMenuOgesi()
         keep_menu_open = true,
         callback = function()
             if #self:kuyruk() == 0 then return self:bildir(_("Bekleyen gönderi yok.")) end
-            NetworkMgr:runWhenOnline(function() self:kuyruguGonder(false) end)
+            NetworkMgr:runWhenOnline(function() self:kuyruguGonder(false, nil, true) end)
         end,
         hold_callback = function(touchmenu_instance)
             if #self:kuyruk() == 0 then return end
