@@ -3,6 +3,13 @@
 -- indirip boş bir ortamda okur, bu yüzden burada kod çalıştırılmaz.
 return {
     {
+        surum = "1.3.15",
+        maddeler = {
+            "Otomatik vurgu gönderimi: Ayarlar → Mod altında. Açıkken renk seçmeden yaptığın her vurgu kendiliğinden gider; renk kullanmıyorsan bunu açman yeter. Açtığın andan önceki vurgular gönderilmez. Görünürlük varsayılan olarak gizli, istersen herkese açık.",
+            "Renkle otomatik gönderimde iki yeni seçenek: \"Otomatik moda uy\" (mod açıkken bu renk de gider) ve \"Hiçbir zaman gönderme\" (moda rağmen göndermez).",
+        },
+    },
+    {
         surum = "1.3.14",
         maddeler = {
             "Yanlış eşleşmeyi düzeltince vurgular doğru kitaba gider. Önce yanlış kitaba giden vurgular, sonra doğru kitapta \"gönderilmemiş\" kalıyordu; artık doğru kitap için yeniden gönderilebilir. Kitabın durumları da yeni kitaba göre sıfırlanır.",

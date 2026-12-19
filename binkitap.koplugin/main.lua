@@ -1043,10 +1043,47 @@ function BinKitap:vurgudanOge(kitap, a, ozel)
     }
 end
 
---- Renkle otomatik gönderim: eşlenmiş renkteki yeni vurguları sıraya alır.
+--- Otomatik vurgu modu: açıkken renk seçmeden yapılan her vurgu (renksizler dahil) gider.
+function BinKitap:otomatikMod()
+    return self.settings:isTrue("otomatik_mod")
+end
+
+function BinKitap:otomatikModGorunurluk()
+    return self.settings:readSetting("otomatik_mod_gorunurluk") == "alinti" and "alinti" or "ozel"
+end
+
+function BinKitap:otomatikModAyarla(acik)
+    if acik == self:otomatikMod() then return end
+    if acik then
+        self.settings:makeTrue("otomatik_mod")
+        -- Modu açtığın andan önceki vurgular kendiliğinden gönderilmez
+        self.settings:saveSetting("otomatik_mod_zamani", os.date("%Y-%m-%d %H:%M:%S"))
+    else
+        self.settings:delSetting("otomatik_mod")
+    end
+    self.settings:flush()
+end
+
+function BinKitap:otomatikModGorunurlukAyarla(deger)
+    self.settings:saveSetting("otomatik_mod_gorunurluk", deger)
+    self.settings:flush()
+end
+
+--- Bu renkteki vurgunun eylemi: "alinti", "ozel" ya da nil (gönderilmez).
+--- İkinci dönüş: eylem renk seçiminden mi, otomatik moddan mı geliyor.
+function BinKitap:renkEylemi(kod)
+    local e = self.settings:readSetting("renk_eylemleri") or {}
+    local v = kod and e[kod]
+    if v == "alinti" or v == "ozel" then return v, false end
+    if v == "yok" then return nil, false end
+    if self:otomatikMod() then return self:otomatikModGorunurluk(), true end
+    return nil, false
+end
+
+--- Otomatik vurgu gönderimi: renk kuralına ya da otomatik moda uyan yeni vurguları sıraya alır.
 function BinKitap:renkTaramasi()
-    local eylemler = self.settings:readSetting("renk_eylemleri")
-    if type(eylemler) ~= "table" or next(eylemler) == nil then return 0 end
+    local eylemler = self.settings:readSetting("renk_eylemleri") or {}
+    if next(eylemler) == nil and not self:otomatikMod() then return 0 end
     local kitap = self:kitapBilgisi()
     if not kitap or kitap.otomatik then return 0 end -- onaylanınca gönderilir
     if self:hayaletMi(kitap.id) then return 0 end
@@ -1061,7 +1098,7 @@ function BinKitap:renkTaramasi()
     local zamanlar = self.settings:readSetting("renk_zamanlari") or {}
     local zaman_eklendi = false
     for renk, eylem in pairs(eylemler) do
-        if eylem and not zamanlar[renk] then
+        if (eylem == "alinti" or eylem == "ozel") and not zamanlar[renk] then
             zamanlar[renk] = os.date("%Y-%m-%d %H:%M:%S") -- açılış zamanı bilinmiyorsa temkinli ol
             zaman_eklendi = true
         end
@@ -1076,11 +1113,17 @@ function BinKitap:renkTaramasi()
     local kb = self.settings:readSetting("hayalet_kitap_bitti")
     kb = type(kb) == "table" and kb[tostring(kitap.id)]
     if kb and (not hayalet_bitti or kb > hayalet_bitti) then hayalet_bitti = kb end
+    local modzamani = self:otomatikMod() and self.settings:readSetting("otomatik_mod_zamani") or nil
     for _i, a in ipairs(liste) do
         -- Kobo'dan aktarılan vurgular kendiliğinden gönderilmez (Vurgular'dan seçilerek gönderilebilir)
-        local eylem = a.drawer and a.color and not a.kobo_id and eylemler[a.color]
+        local eylem, moddan = nil, false
+        if a.drawer and not a.kobo_id then eylem, moddan = self:renkEylemi(a.color) end
         local esik = kitap.renk_baslangic
-        if eylem and zamanlar[a.color] and zamanlar[a.color] > esik then esik = zamanlar[a.color] end
+        if moddan then
+            if modzamani and modzamani > esik then esik = modzamani end
+        elseif eylem and zamanlar[a.color] and zamanlar[a.color] > esik then
+            esik = zamanlar[a.color]
+        end
         -- hayalet modundayken yapılan vurgular sonradan da kendiliğinden gitmez
         if hayalet_bitti and hayalet_bitti > esik then esik = hayalet_bitti end
         if eylem and kirp(a.text) ~= "" and tostring(a.datetime or "") > esik then
@@ -1176,6 +1219,7 @@ function BinKitap:modMenusu()
         text_func = function()
             local t = self:hizModu() and _("Mod: Hız modu") or _("Mod: Normal (kendi ayarların)")
             if self:hayaletGenel() then t = t .. _(" · hayalet") end
+            if self:otomatikMod() then t = t .. _(" · otomatik vurgu") end
             return t
         end,
         help_text = _("Hız modu okurken eklentinin kendiliğinden yaptığı her işi durdurur; gönderimi sen yaparsın. Ayarlarına dokunmaz: Normal moda dönünce hepsi eskisi gibi."),
@@ -1193,8 +1237,42 @@ function BinKitap:modMenusu()
                 help_text = _("Kapalı olanlar: arka planda ve uyurken gönderim, Wi-Fi'yi açıp gönderme, kitap açılınca Kobo notlarını alma, dosya tarayıcısında Kobo taraması, açılışta 1000Kitap durumuna bakma, ISBN ile kendiliğinden eşleştirme, basılı sayfa sayısını indirme, hedef ve alıntı tazeleme, güncelleme denetimi, \"Okudum\"dan sonra hedef bildirimi. Sayfa ilerlemesi \"her %10\" yerine kapanışta sıraya alınır. Alıntılar, durumlar ve ilerleme sırada bekler; Bekleyen gönderiler'e dokununca gider."),
             },
             self:hayaletGenelOgesi(),
+            self:otomatikModOgesi(),
         },
         separator = true,
+    }
+end
+
+--- Otomatik vurgu gönderimi: renk seçmeden her vurgu gider. Renk kullanmayanlar için.
+function BinKitap:otomatikModOgesi()
+    local function gorunurluk(deger, metin)
+        return {
+            text = metin, radio = true,
+            checked_func = function() return self:otomatikModGorunurluk() == deger end,
+            callback = function() self:otomatikModGorunurlukAyarla(deger) end,
+        }
+    end
+    return {
+        text_func = function()
+            if not self:otomatikMod() then return _("Otomatik vurgu gönderimi: kapalı") end
+            return T(_("Otomatik vurgu gönderimi: açık, %1"),
+                self:otomatikModGorunurluk() == "alinti" and _("herkese açık") or _("gizli"))
+        end,
+        help_text = _("Açıkken yaptığın her vurgu renk seçmeden 1000Kitap'a kendiliğinden gider (renksiz olanlar dahil). Renk kullanmıyorsan bunu açman yeterli. Açtığın andan önceki vurgular gönderilmez. Renk bazlı ayar istersen Renkle otomatik gönderim'den her rengi ayrı seçebilirsin: \"Otomatik moda uy\" bu moda bağlanır, \"Hiçbir zaman gönderme\" o rengi hep dışarıda bırakır. Görünürlük varsayılan olarak gizlidir: yalnızca sen görürsün."),
+        sub_item_table = {
+            {
+                text = _("Açık"), radio = true,
+                checked_func = function() return self:otomatikMod() end,
+                callback = function() self:otomatikModAyarla(true) end,
+            },
+            {
+                text = _("Kapalı"), radio = true, separator = true,
+                checked_func = function() return not self:otomatikMod() end,
+                callback = function() self:otomatikModAyarla(false) end,
+            },
+            gorunurluk("ozel", _("Görünürlük: gizli (yalnızca sen)")),
+            gorunurluk("alinti", _("Görünürlük: herkese açık")),
+        },
     }
 end
 
@@ -2571,9 +2649,10 @@ end
 function BinKitap:renkMenusu()
     local ogeler = {}
     local secenekler = {
-        { kod = nil, ad = _("Gönderme") },
+        { kod = nil, ad = _("Otomatik moda uy") },
         { kod = "alinti", ad = _("Herkese açık alıntı") },
         { kod = "ozel", ad = _("Gizli alıntı (yalnızca sen)") },
+        { kod = "yok", ad = _("Hiçbir zaman gönderme") },
     }
     for _i, r in ipairs(RENKLER) do
         local alt = {}
@@ -2586,13 +2665,21 @@ function BinKitap:renkMenusu()
                     return e[r.kod] == s.kod
                 end,
                 callback = function()
+                    local onceki, onceki_moddan = self:renkEylemi(r.kod)
                     local e = self.settings:readSetting("renk_eylemleri") or {}
                     local z = self.settings:readSetting("renk_zamanlari") or {}
-                    -- Renk ilk kez açılınca o andan önceki vurgular gönderilmesin
-                    if s.kod and not e[r.kod] then z[r.kod] = os.date("%Y-%m-%d %H:%M:%S") end
-                    if not s.kod then z[r.kod] = nil end
                     e[r.kod] = s.kod
                     self.settings:saveSetting("renk_eylemleri", e)
+                    local yeni = self:renkEylemi(r.kod)
+                    local simdi = os.date("%Y-%m-%d %H:%M:%S")
+                    -- Renk ilk kez etkinleşince o andan önceki vurgular gönderilmesin
+                    if yeni and not onceki then
+                        z[r.kod] = simdi
+                    elseif not yeni then
+                        z[r.kod] = nil
+                    elseif onceki_moddan then
+                        z[r.kod] = self.settings:readSetting("otomatik_mod_zamani") or simdi
+                    end
                     self.settings:saveSetting("renk_zamanlari", z)
                     self.settings:flush()
                 end,
@@ -2600,15 +2687,16 @@ function BinKitap:renkMenusu()
         end
         ogeler[#ogeler + 1] = {
             text_func = function()
-                local e = self.settings:readSetting("renk_eylemleri") or {}
-                local ad = (e[r.kod] == "alinti" and _("herkese açık alıntı"))
-                    or (e[r.kod] == "ozel" and _("gizli alıntı")) or _("gönderme")
+                local eylem, moddan = self:renkEylemi(r.kod)
+                local ad = (eylem == "alinti" and _("herkese açık alıntı"))
+                    or (eylem == "ozel" and _("gizli alıntı")) or _("gönderme")
+                if moddan then ad = ad .. _(" (otomatik mod)") end
                 return T(_("%1: %2"), r.ad, ad)
             end,
             sub_item_table = alt,
         }
     end
-    ogeler[1].help_text = _("Seçtiğin renkte yeni bir vurgu yaptığında eklenti onu otomatik gönderir. Bir rengi açmadan önce o renkle yaptığın vurgular gönderilmez.")
+    ogeler[1].help_text = _("Seçtiğin renkte yeni bir vurgu yaptığında eklenti onu otomatik gönderir. \"Otomatik moda uy\" seçiliyse bu renk, otomatik vurgu gönderimi açıkken gider; kapalıyken gitmez. \"Hiçbir zaman gönderme\" moda rağmen bu renkte göndermez. Bir rengi açmadan önce o renkle yaptığın vurgular gönderilmez.")
     return ogeler
 end
 

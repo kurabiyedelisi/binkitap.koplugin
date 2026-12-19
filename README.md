@@ -4,7 +4,7 @@ Kobo'da (ya da KOReader çalışan herhangi bir e-okuyucuda) okuduğun kitabı 1
 
 > Bu eklenti 1000Kitap'ın resmi bir ürünü değildir. Sitenin kendi kullandığı bağlantılarla çalışır; 1000Kitap tarafında bir değişiklik olursa eklentinin de güncellenmesi gerekebilir.
 
-**Sürüm:** 1.3.14 · **Gerekenler:** KOReader 2024.07 ya da daha yenisi, bir 1000Kitap hesabı
+**Sürüm:** 1.3.15 · **Gerekenler:** KOReader 2024.07 ya da daha yenisi, bir 1000Kitap hesabı
 
 ## Neler yapar
 
@@ -55,7 +55,7 @@ Tarayıcıda 1000Kitap'tan çıkış yaparsan bu oturum kapanır ve eklenti "gir
 1. **Okuduklarını aktar:** Hesabını bağladığında eklenti bir kez sorar: "KOReader'da bitirdiğin kitapları bulup 1000Kitap'ta Okudum yapayım mı?" **Bul** dersen listeyi gösterir, seçtiklerini aktarır, sonra vurgularını göndermek isteyip istemediğini sorar.
 2. **Kütüphaneni eşleştir:** Dosya tarayıcısında **Araçlar → 1000Kitap → Kütüphaneyi eşleştir.** Okuma durumlarına dokunmaz.
 3. **Emin olunamayanları gözden geçir:** Her kitap için doğru baskıyı seç. Çok kitap varsa "Tek adaylıları otomatik onayla" ya da "Hepsini ilk adayla onayla" ile hızlıca geç.
-4. **İstersen renk ata:** **Ayarlar → Renkle otomatik gönderim.**
+4. **Vurguların kendiliğinden gitsin istersen:** **Ayarlar → Mod → Otomatik vurgu gönderimi → Açık.** Renk kullanmıyorsan bu yeter. Renk bazlı ayar istersen **Ayarlar → Renkle otomatik gönderim**.
 5. **Okumaya başla.** Gerisi kendiliğinden olur.
 
 ## Kullanım
@@ -211,6 +211,7 @@ Bir kitabı (ya da hepsini) 1000Kitap'tan hariç tutmak için. Açıkken 1000Kit
 
 - **Tek kitap:** okurken **1000Kitap → Bu kitap için hayalet modu**, ya da dosya tarayıcısında kitaba basılı tut → **Hayalet modu (bu kitap)**. Menüde kitabın adının yanında "hayalet" yazar. Bu kitaplar toplu işlerde de (Okuduklarımı aktar, Kobo vurgularını gönder) atlanır; Kobo listesinden elle seçilebilir.
 - **Tüm kitaplar:** **Ayarlar → Mod → Hayalet modu (tüm kitaplar)**. Hareketlere **1000Kitap: hayalet modu aç/kapat** de eklenebilir.
+- **Otomatik vurgu gönderimi:** **Ayarlar → Mod → Otomatik vurgu gönderimi.** Açıkken renk seçmeden yaptığın her vurgu (renksizler dahil) kendiliğinden sıraya girer ve gider. Açtığın andan önceki vurgular gönderilmez. Görünürlük varsayılan olarak gizlidir; **Herkese açık** de seçilebilir. **Renkle otomatik gönderim**'de bir renk **Otomatik moda uy** ise bu moda bağlanır, **Hiçbir zaman gönderme** ise o renk moda rağmen gönderilmez. Kobo'dan gelen vurgular yine kendiliğinden gitmez.
 
 Açınca sırada bekleyen kendiliğinden işler silinir. Hayalet modundayken yaptığın renkli vurgular kapattıktan sonra da kendiliğinden gönderilmez.
 

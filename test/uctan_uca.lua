@@ -1212,16 +1212,16 @@ fm.settings:saveSetting("kitapliga_ekle", nil)
 do
 print("28) GitHub'dan güncelleme")
 local G = Plugin._guncelleme
-kontrol(Plugin.SURUM == "1.3.14", "sürüm _meta.lua'dan okundu: " .. tostring(Plugin.SURUM))
-kontrol(G.dahaYeni("1.2.30", "1.2.9") and G.dahaYeni("1.3", "1.2.9") and not G.dahaYeni("1.3.16", "1.3.16")
-  and not G.dahaYeni("1.3.15", "1.3.16"), "sürüm karşılaştırma sayıyla yapılıyor")
+kontrol(Plugin.SURUM == "1.3.15", "sürüm _meta.lua'dan okundu: " .. tostring(Plugin.SURUM))
+kontrol(G.dahaYeni("1.2.30", "1.2.9") and G.dahaYeni("1.3", "1.2.9") and not G.dahaYeni("1.3.17", "1.3.17")
+  and not G.dahaYeni("1.3.16", "1.3.17"), "sürüm karşılaştırma sayıyla yapılıyor")
 local ayar_ogeleri = fm:ayarlarMenusu()
 local gun_oge, oto_oge
 for _, o in ipairs(ayar_ogeleri) do
   if o.text and o.text:find("^Güncellemeleri denetle") then gun_oge = o end
   if o.text == "Haftada bir kendiliğinden denetle" then oto_oge = o end
 end
-kontrol(gun_oge and gun_oge.text == "Güncellemeleri denetle (sürüm 1.3.14)" and oto_oge and oto_oge.checked_func(),
+kontrol(gun_oge and gun_oge.text == "Güncellemeleri denetle (sürüm 1.3.15)" and oto_oge and oto_oge.checked_func(),
   "ayarlarda denetle düğmesi ve varsayılan açık haftalık denetim")
 
 local DIZ = GERCEK .. "/binkitap.koplugin"
@@ -1229,7 +1229,7 @@ gercek_lfs.mkdir(GERCEK); gercek_lfs.mkdir(DIZ)
 local function yaz(yol, m) local h = assert(io.open(yol, "wb")); h:write(m); h:close() end
 local function oku(yol) local h = io.open(yol, "rb"); if not h then return nil end; local m = h:read("*a"); h:close(); return m end
 yaz(DIZ .. "/main.lua", "-- eski main\n")
-yaz(DIZ .. "/_meta.lua", 'return { version = "1.3.14" }\n')
+yaz(DIZ .. "/_meta.lua", 'return { version = "1.3.15" }\n')
 yaz(DIZ .. "/ayar.lua", 'return { oturum_kodu = "GIZLI" }\n')
 fm.path = DIZ
 
@@ -1259,25 +1259,25 @@ local function depoKur(surum, dosyalar, bozuk)
   GITHUB[listeAdres("main")] = encode(liste)
 end
 
-depoKur("1.3.14", { ["main.lua"] = "-- aynı\n" })
+depoKur("1.3.15", { ["main.lua"] = "-- aynı\n" })
 fm:guncellemeDenetle(false)
-kontrol(son("InfoMessage").text == "En son sürümü kullanıyorsun (1.3.14).", "güncel: " .. son("InfoMessage").text)
+kontrol(son("InfoMessage").text == "En son sürümü kullanıyorsun (1.3.15).", "güncel: " .. son("InfoMessage").text)
 kontrol(fm.settings:readSetting("guncelleme_son_denetim") == os.time(), "denetim zamanı kaydedildi")
 
 GITHUB[depo.ham .. "_meta.lua"] = 503
 fm:guncellemeDenetle(false)
 kontrol(son("InfoMessage").text:find("HTTP 503", 1, true) ~= nil, "hata gösterildi: " .. son("InfoMessage").text)
 
-depoKur("1.3.15", { ["main.lua"] = "-- yeni main\nreturn 1\n", ["binkitap_yeni.lua"] = "return {}\n", ["ayar.lua"] = "return { oturum_kodu = \"SIFIRLANDI\" }\n",
-  ["binkitap_yenilikler.lua"] = 'return { { surum = "1.3.15", maddeler = { "Yeni şey bir", "Yeni şey iki" } }, { surum = "1.3.14", maddeler = { "Eski şey" } } }\n' })
+depoKur("1.3.16", { ["main.lua"] = "-- yeni main\nreturn 1\n", ["binkitap_yeni.lua"] = "return {}\n", ["ayar.lua"] = "return { oturum_kodu = \"SIFIRLANDI\" }\n",
+  ["binkitap_yenilikler.lua"] = 'return { { surum = "1.3.16", maddeler = { "Yeni şey bir", "Yeni şey iki" } }, { surum = "1.3.15", maddeler = { "Eski şey" } } }\n' })
 fm:guncellemeDenetle(false)
 local gk = son("ConfirmBox")
-kontrol(gk and gk.text:find("yeni sürümü var: 1.3.15 (sendeki 1.3.14)", 1, true) ~= nil, "yeni sürüm soruldu")
+kontrol(gk and gk.text:find("yeni sürümü var: 1.3.16 (sendeki 1.3.15)", 1, true) ~= nil, "yeni sürüm soruldu")
 kontrol(gk.text:find("Yenilikler:\n• Yeni şey bir\n• Yeni şey iki", 1, true) and not gk.text:find("Eski şey", 1, true),
   "onay penceresinde yalnızca yeni sürümün notları: " .. gk.text:gsub("\n", " / "))
 gk.ok_callback()
 kontrol(oku(DIZ .. "/main.lua") == "-- yeni main\nreturn 1\n" and oku(DIZ .. "/binkitap_yeni.lua") == "return {}\n"
-  and oku(DIZ .. "/_meta.lua"):find("1.3.15", 1, true), "yeni dosyalar yerinde")
+  and oku(DIZ .. "/_meta.lua"):find("1.3.16", 1, true), "yeni dosyalar yerinde")
 kontrol(oku(DIZ .. "/ayar.lua") == 'return { oturum_kodu = "GIZLI" }\n', "ayar.lua'ya dokunulmadı")
 local ayar_istendi = false
 local sabit_indirme, dal_indirme = false, false
@@ -1290,64 +1290,64 @@ kontrol(sabit_indirme and not dal_indirme, "dosyalar commit'e sabit adresten ind
 kontrol(not ayar_istendi, "depodaki ayar.lua indirilmedi bile")
 kontrol(oku(DIZ .. "/.yedek/main.lua") == "-- eski main\n", "eski sürüm .yedek'te")
 kontrol(gercek_lfs.attributes(DIZ .. "/.guncelleme/main.lua", "mode") == nil, "geçici klasörde dosya kalmadı")
-kontrol(son("Restart") and son("Restart").text:find("1.3.15", 1, true), "yeniden başlatma istendi")
-kontrol(fm.settings:readSetting("guncelleme_kurulan") == "1.3.15", "kurulan sürüm kaydedildi")
+kontrol(son("Restart") and son("Restart").text:find("1.3.16", 1, true), "yeniden başlatma istendi")
+kontrol(fm.settings:readSetting("guncelleme_kurulan") == "1.3.16", "kurulan sürüm kaydedildi")
 fm:guncellemeDenetle(false)
-kontrol(son("InfoMessage").text:find("1.3.15 zaten indirildi", 1, true) ~= nil, "yeniden başlatmadan önce tekrar sormuyor")
+kontrol(son("InfoMessage").text:find("1.3.16 zaten indirildi", 1, true) ~= nil, "yeniden başlatmadan önce tekrar sormuyor")
 
 local once_main = oku(DIZ .. "/main.lua")
-depoKur("1.3.15", { ["main.lua"] = "bu lua değil (\n" })
-fm:guncellemeKur("1.3.15")
+depoKur("1.3.16", { ["main.lua"] = "bu lua değil (\n" })
+fm:guncellemeKur("1.3.16")
 kontrol(son("InfoMessage").text:find("main.lua bozuk", 1, true) and oku(DIZ .. "/main.lua") == once_main,
   "bozuk dosya: hiçbir şey değişmedi")
-depoKur("1.3.15", { ["main.lua"] = "return 2\n" }, { boyut = "main.lua" })
-fm:guncellemeKur("1.3.15")
+depoKur("1.3.16", { ["main.lua"] = "return 2\n" }, { boyut = "main.lua" })
+fm:guncellemeKur("1.3.16")
 kontrol(son("InfoMessage").text:find("main.lua tam inmedi", 1, true) and son("InfoMessage").text:find("birkaç dakika sonra", 1, true)
   and oku(DIZ .. "/main.lua") == once_main, "eksik indirme: hiçbir şey değişmedi")
-depoKur("1.3.15", { ["main.lua"] = "return 2\n", ["resimler"] = "x" }, { klasor = "resimler" })
-fm:guncellemeKur("1.3.15")
+depoKur("1.3.16", { ["main.lua"] = "return 2\n", ["resimler"] = "x" }, { klasor = "resimler" })
+fm:guncellemeKur("1.3.16")
 kontrol(son("InfoMessage").text:find("elle kurulmalı", 1, true) and oku(DIZ .. "/main.lua") == once_main,
   "yeni klasör içeren sürüm otomatik kurulmadı")
 
 -- yayından hemen sonra: dal adresleri (ham önbellek) hâlâ eski dosyaları veriyor
-depoKur("1.3.15", { ["main.lua"] = "return 24\n", ["binkitap_yenilikler.lua"] = 'return { { surum = "1.3.15", maddeler = { "Dört" } } }\n' })
-GITHUB[HAM .. "_meta.lua"] = 'return { version = "1.3.14" }\n'
+depoKur("1.3.16", { ["main.lua"] = "return 24\n", ["binkitap_yenilikler.lua"] = 'return { { surum = "1.3.16", maddeler = { "Dört" } } }\n' })
+GITHUB[HAM .. "_meta.lua"] = 'return { version = "1.3.15" }\n'
 GITHUB[HAM .. "main.lua"] = "-- yeni main\nreturn 1\n"
 GITHUB[HAM .. "binkitap_yenilikler.lua"] = 'return {}\n'
 fm.settings:delSetting("guncelleme_kurulan")
 fm:guncellemeDenetle(false)
 local bk = son("ConfirmBox")
-kontrol(bk and bk.text:find("yeni sürümü var: 1.3.15", 1, true) and bk.text:find("• Dört", 1, true),
+kontrol(bk and bk.text:find("yeni sürümü var: 1.3.16", 1, true) and bk.text:find("• Dört", 1, true),
   "bayat önbellekte bile yeni sürüm ve notları görüldü")
 bk.ok_callback()
-kontrol(oku(DIZ .. "/main.lua") == "return 24\n" and oku(DIZ .. "/_meta.lua"):find("1.3.15", 1, true),
+kontrol(oku(DIZ .. "/main.lua") == "return 24\n" and oku(DIZ .. "/_meta.lua"):find("1.3.16", 1, true),
   "bayat önbellek: commit'e sabit dosyalar kuruldu")
-kontrol(son("Restart") and son("Restart").text:find("1.3.15", 1, true), "bayat önbellek: kurulum tamamlandı")
+kontrol(son("Restart") and son("Restart").text:find("1.3.16", 1, true), "bayat önbellek: kurulum tamamlandı")
 once_main = oku(DIZ .. "/main.lua")
 
 -- commit bulunamazsa dal adreslerine düşer; eski dosyalarla karışık kurulum yapmaz
 GITHUB[REF] = 403
-GITHUB[HAM .. "_meta.lua"] = 'return { version = "1.3.14" }\n'
+GITHUB[HAM .. "_meta.lua"] = 'return { version = "1.3.15" }\n'
 GITHUB[listeAdres("main")] = encode({ { type = "file", name = "_meta.lua", size = #GITHUB[HAM .. "_meta.lua"] },
   { type = "file", name = "main.lua", size = #GITHUB[HAM .. "main.lua"] } })
-fm:guncellemeKur("1.3.16")
+fm:guncellemeKur("1.3.17")
 kontrol(son("InfoMessage").text:find("henüz yeni sürümün dosyalarını vermiyor", 1, true) and oku(DIZ .. "/main.lua") == once_main,
   "dal adresi eski sürümü verince kurulum yapılmadı")
-depoKur("1.3.16", { ["main.lua"] = "return 25\n" })
+depoKur("1.3.17", { ["main.lua"] = "return 25\n" })
 GITHUB[REF] = 404
-fm:guncellemeKur("1.3.16")
+fm:guncellemeKur("1.3.17")
 kontrol(oku(DIZ .. "/main.lua") == "return 25\n", "commit bulunamayınca dal adresleriyle kuruldu")
 fm.settings:delSetting("guncelleme_kurulan")
 
 -- haftalık sessiz denetim
-depoKur("1.3.16", { ["main.lua"] = "return 3\n" })
+depoKur("1.3.17", { ["main.lua"] = "return 3\n" })
 fm.settings:saveSetting("guncelleme_son_denetim", os.time() - 2 * 24 * 3600)
 fm:onNetworkConnected(); calistir()
-kontrol(son("ConfirmBox") == gk or not son("ConfirmBox").text:find("1.3.16", 1, true), "iki gün önce denetlendiyse sormadı")
+kontrol(son("ConfirmBox") == gk or not son("ConfirmBox").text:find("1.3.17", 1, true), "iki gün önce denetlendiyse sormadı")
 fm.settings:saveSetting("guncelleme_son_denetim", os.time() - 8 * 24 * 3600)
 fm:onNetworkConnected(); fm2:onNetworkConnected(); calistir()
 local sorular = 0
-for _, w in ipairs(gosterilen) do if w._tur == "ConfirmBox" and w.text:find("1.3.16", 1, true) then sorular = sorular + 1 end end
+for _, w in ipairs(gosterilen) do if w._tur == "ConfirmBox" and w.text:find("1.3.17", 1, true) then sorular = sorular + 1 end end
 kontrol(sorular == 1, "bir hafta geçince bir kez sordu (iki örnek açıkken bile)")
 kontrol(son("ConfirmBox").cancel_text == "Sonra", "sormadan kurmuyor")
 fm.settings:saveSetting("guncelleme_son_denetim", os.time() - 8 * 24 * 3600)
@@ -3363,6 +3363,84 @@ p:kitapDegisince({ id = "777002" }, "777001")
 kontrol(ds56:readSetting("binkitap_gonderilen")["09.10.2026|5"] == "acik", "eski kitaba dönülünce kayıtları geri gelir")
 kontrol(p:kitapDegisince({ id = "777002" }, "777002") == false, "aynı kitapta sıfırlama yok")
 ds56:saveSetting("binkitap_gonderilen", {})
+
+local function sec57()
+print("57) Otomatik vurgu modu: renk seçmeyenin vurguları da gider")
+p.settings:saveSetting("renk_eylemleri", {})
+p.settings:saveSetting("renk_zamanlari", {})
+p.settings:delSetting("otomatik_mod")
+p.settings:delSetting("otomatik_mod_gorunurluk")
+p.settings:delSetting("hayalet_modu")
+p.settings:saveSetting("hayalet_kitaplar", {})
+p.settings:delSetting("hayalet_bitti")
+p.settings:saveSetting("hayalet_kitap_bitti", {})
+p.settings:saveSetting("kuyruk", {})
+p.ui.doc_settings:saveSetting("binkitap_gonderilen", {})
+local k57 = p:kitapBilgisi()
+kontrol(k57 ~= nil, "kitap eşleşmiş")
+k57.otomatik = nil
+k57.renk_baslangic = os.date("%Y-%m-%d %H:%M:%S")
+-- Önceki bölümlerin vurguları (yarım kalan sarılar dahil) bu bölümü bozmasın
+local ann57 = okuyucu_ui.annotation.annotations
+for i = #ann57, 1, -1 do ann57[i] = nil end
+local function vurgu57(metin, renk, ek)
+    ilerlet(5)
+    local v = { datetime = os.date("%Y-%m-%d %H:%M:%S", saat), drawer = "lighten", text = metin, page = "/body/DocFragment[13]/body/p[1]/text().0" }
+    if renk then v.color = renk end
+    for k, x in pairs(ek or {}) do v[k] = x end
+    ann57[#ann57 + 1] = v
+end
+local function son57() local k = p:kuyruk(); return k[#k] end
+local mo57 = p:otomatikModOgesi()
+kontrol(mo57.text_func() == "Otomatik vurgu gönderimi: kapalı", "menü başlangıçta kapalı")
+
+vurgu57("renksiz bir")
+kontrol(p:renkTaramasi() == 0 and #p:kuyruk() == 0, "mod kapalıyken renksiz vurgu gitmedi")
+
+mo57.sub_item_table[1].callback()
+kontrol(p:otomatikMod() and mo57.text_func() == "Otomatik vurgu gönderimi: açık, gizli", "menüden açıldı: " .. mo57.text_func())
+kontrol(p:modMenusu().text_func():find(" · otomatik vurgu", 1, true), "Mod menüsünde görünüyor")
+kontrol(p:renkTaramasi() == 0 and #p:kuyruk() == 0, "modu açmadan önceki renksiz vurgu gönderilmedi")
+
+vurgu57("renksiz iki")
+kontrol(p:renkTaramasi() == 1 and #p:kuyruk() == 1 and son57().tur == "ozel_not" and son57().renk and son57().metin:find("renksiz iki", 1, true), "mod açıkken renksiz vurgu gizli olarak sıraya girdi")
+
+mo57.sub_item_table[4].callback()
+vurgu57("herkese açık üç")
+kontrol(p:renkTaramasi() == 1 and son57().tur == "alinti" and son57().soz == "herkese açık üç", "görünürlük herkese açık: alıntı olarak gitti")
+
+local rm57 = p:renkMenusu()
+rm57[3].sub_item_table[4].callback()
+rm57[4].sub_item_table[3].callback()
+kontrol(p:renkEylemi("red") == nil and p:renkEylemi("green") == "ozel", "renk seçimleri moddan önce geliyor")
+kontrol(rm57[1].text_func():find("(otomatik mod)", 1, true) and rm57[1].sub_item_table[1].checked_func(), "boş renk otomatik moda uyuyor: " .. rm57[1].text_func())
+kontrol(rm57[3].text_func() == "Kırmızı: gönderme", "hiç gönderme seçili: " .. rm57[3].text_func())
+local once57 = #p:kuyruk()
+vurgu57("kırmızı vurgu", "red")
+vurgu57("yeşil vurgu", "green")
+vurgu57("sarı renkli", "yellow")
+local q57 = p:renkTaramasi()
+local k57q = p:kuyruk()
+kontrol(q57 == 2 and #k57q == once57 + 2 and k57q[#k57q - 1].tur == "ozel_not" and k57q[#k57q].tur == "alinti" and k57q[#k57q].soz == "sarı renkli", "kırmızı dışarıda, yeşil gizli, sarı moda göre gitti")
+
+mo57.sub_item_table[2].callback()
+kontrol(not p:otomatikMod() and mo57.text_func() == "Otomatik vurgu gönderimi: kapalı", "mod kapandı")
+vurgu57("kapalıyken renksiz")
+vurgu57("kapalıyken yeşil", "green")
+local once_k57 = #p:kuyruk()
+local qk57 = p:renkTaramasi()
+local kk57 = p:kuyruk()
+kontrol(qk57 == 1 and #kk57 == once_k57 + 1 and kk57[#kk57].metin:find("kapalıyken yeşil", 1, true), "mod kapalıyken yalnızca renk seçilmiş vurgu gitti")
+
+mo57.sub_item_table[1].callback()
+vurgu57("kobo'dan gelen", nil, { kobo_id = "kb57" })
+kontrol(p:renkTaramasi() == 0, "kobo vurgusu modda da kendiliğinden gitmedi")
+
+mo57.sub_item_table[2].callback()
+p.settings:saveSetting("renk_eylemleri", {})
+p.settings:saveSetting("kuyruk", {})
+end
+sec57()
 
 print(("\n%d hata"):format(hatalar))
 if #loglar > 0 then print("log: " .. table.concat(loglar, " | ")) end
