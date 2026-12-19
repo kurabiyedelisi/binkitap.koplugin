@@ -3,6 +3,12 @@
 -- indirip boş bir ortamda okur, bu yüzden burada kod çalıştırılmaz.
 return {
     {
+        surum = "1.3.14",
+        maddeler = {
+            "Yanlış eşleşmeyi düzeltince vurgular doğru kitaba gider. Önce yanlış kitaba giden vurgular, sonra doğru kitapta \"gönderilmemiş\" kalıyordu; artık doğru kitap için yeniden gönderilebilir. Kitabın durumları da yeni kitaba göre sıfırlanır.",
+        },
+    },
+    {
         surum = "1.3.13",
         maddeler = {
             "Bekleyenleri yönet: sıradaki gönderileri tek tek silebilirsin. Silinenler “Silinen gönderiler”de durur; dokunarak yeniden sıraya alır, basılı tutarak kalıcı silersin. En son 100 silinen gönderi tutulur.",

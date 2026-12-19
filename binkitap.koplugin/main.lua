@@ -674,6 +674,25 @@ function BinKitap:otomatikEslesmeSor(kitap, devam)
     UIManager:show(dialog)
 end
 
+--- Yanlış eşleşme düzeltilince: gönderilmiş vurgular ve durumlar önceki kitaba aitti. Önceki kitabın
+-- kayıtları saklanır (aynı kitaba dönülürse geri gelir); yeni kitapta vurgular yeniden gönderilebilir olur.
+function BinKitap:kitapDegisince(kitap, eski_id)
+    local ds = self.ui and self.ui.doc_settings
+    if not ds or eski_id == nil or kitap.id == nil or tostring(eski_id) == tostring(kitap.id) then
+        return false
+    end
+    local saklanan = ds:readSetting("binkitap_gonderilen_kitaplar") or {}
+    saklanan[tostring(eski_id)] = ds:readSetting("binkitap_gonderilen") or {}
+    ds:saveSetting("binkitap_gonderilen_kitaplar", saklanan)
+    ds:saveSetting("binkitap_gonderilen", saklanan[tostring(kitap.id)] or {})
+    for _i, alan in ipairs({ "okuyorum_islendi", "okudum_islendi", "son_ko_durum", "bitis_reddedildi" }) do
+        kitap[alan] = nil
+    end
+    if ds.flush then ds:flush() end
+    logger.info("1000Kitap: kitap değişti, gönderim kayıtları ayrıldı", tostring(eski_id), tostring(kitap.id))
+    return true
+end
+
 function BinKitap:kitapSecildi(s, sonra)
     local eski = self:kitapBilgisi()
     local kitap = { id = s.id, adi = s.adi, yazar = s.yazar, basili_sayfa = s.basili_sayfa, yayinevi = s.yayinevi }
@@ -690,6 +709,7 @@ function BinKitap:kitapSecildi(s, sonra)
         end
     end
     if not kitap.renk_baslangic then kitap.renk_baslangic = os.date("%Y-%m-%d %H:%M:%S") end
+    self:kitapDegisince(kitap, eski and eski.id)
     self:kitapKaydetAyar(kitap)
     self:bildir(T(_("Eşleşti: %1"), kitap.adi), 2)
     self:acilistaOkuyorum(kitap)
@@ -722,9 +742,11 @@ function BinKitap:baskiSec(sayfalama_bilgisi, onceki)
                 align = "left",
                 callback = function()
                     UIManager:close(dialog)
+                    local eski_id = kitap.id
                     kitap.id, kitap.adi, kitap.basili_sayfa = b.id, b.adi, b.sayfa or kitap.basili_sayfa
                     kitap.yayinevi = b.yayinevi
                     kitap.otomatik = nil -- baskıyı kendin seçtin: eşleşme onaylandı
+                    self:kitapDegisince(kitap, eski_id)
                     self:kitapKaydetAyar(kitap)
                     self:bildir(T(_("Baskı: %1"), etiket), 2)
                 end,
