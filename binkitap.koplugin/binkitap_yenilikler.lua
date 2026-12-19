@@ -3,6 +3,12 @@
 -- indirip boş bir ortamda okur, bu yüzden burada kod çalıştırılmaz.
 return {
     {
+        surum = "1.3.13",
+        maddeler = {
+            "Bekleyenleri yönet: sıradaki gönderileri tek tek silebilirsin. Silinenler “Silinen gönderiler”de durur; dokunarak yeniden sıraya alır, basılı tutarak kalıcı silersin. En son 100 silinen gönderi tutulur.",
+        },
+    },
+    {
         surum = "1.3.12",
         maddeler = {
             "Bekleyen gönderiler elle gönderilirken ekranda her işte ne gittiği yazar (ör. alıntı, durum, puan). Dokunarak durdurabilirsin; kalanlar sırada bekler.",

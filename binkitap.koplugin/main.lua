@@ -2791,6 +2791,185 @@ function BinKitap:bekleyenlerMenuOgesi()
     }
 end
 
+local SILINEN_SINIR = 100 -- "Silinen gönderiler"de en fazla bu kadar kayıt tutulur
+
+function BinKitap:silinenGonderiler()
+    local s = self.settings:readSetting("silinen_gonderiler")
+    if type(s) ~= "table" then
+        s = {}
+        self.settings:saveSetting("silinen_gonderiler", s)
+    end
+    return s
+end
+
+--- Bekleyen bir işi sıradan çıkarıp "Silinen gönderiler"e koyar; geri alınabilir.
+function BinKitap:kuyruktanSil(oge)
+    local k = self:kuyruk()
+    local yer
+    for i, o in ipairs(k) do
+        if o == oge then yer = i; break end
+    end
+    if not yer then return false end
+    table.remove(k, yer)
+    self.settings:saveSetting("kuyruk", k)
+    local kayit = {}
+    for key, v in pairs(oge) do kayit[key] = v end
+    kayit.silinme = os.date("%Y-%m-%d %H:%M")
+    local s = self:silinenGonderiler()
+    table.insert(s, 1, kayit)
+    while #s > SILINEN_SINIR do table.remove(s) end
+    self.settings:saveSetting("silinen_gonderiler", s)
+    self.settings:flush()
+    return true
+end
+
+--- Silinen bir işi yeniden sıraya koyar. Aynı kitabın daha yeni bir işi sıradaysa onu bozmaz.
+function BinKitap:silinenSiraya(kayit)
+    local s = self:silinenGonderiler()
+    local yer
+    for i, o in ipairs(s) do
+        if o == kayit then yer = i; break end
+    end
+    if not yer then return false, "yok" end
+    local k = self:kuyruk()
+    for _i, mevcut in ipairs(k) do
+        if ayniIs(mevcut, kayit) or (kayit.anahtar and mevcut.anahtar == kayit.anahtar) then
+            return false, "ayni"
+        end
+    end
+    table.remove(s, yer)
+    local oge = {}
+    for key, v in pairs(kayit) do
+        if key ~= "silinme" then oge[key] = v end
+    end
+    k[#k + 1] = oge
+    self.settings:saveSetting("kuyruk", k)
+    self.settings:saveSetting("silinen_gonderiler", s)
+    self.settings:flush()
+    return true
+end
+
+--- Silinenlerin hepsini en eskiden başlayarak sıraya koyar. Döner: alınan, atlanan.
+function BinKitap:silinenHepsiniSiraya()
+    local s = self:silinenGonderiler()
+    local alinan, atlanan = 0, 0
+    for i = #s, 1, -1 do
+        local ok, sebep = self:silinenSiraya(s[i])
+        if ok then alinan = alinan + 1 elseif sebep == "ayni" then atlanan = atlanan + 1 end
+    end
+    return alinan, atlanan
+end
+
+function BinKitap:silinenKalici(kayit)
+    local s = self:silinenGonderiler()
+    for i, o in ipairs(s) do
+        if o == kayit then
+            table.remove(s, i)
+            self.settings:saveSetting("silinen_gonderiler", s)
+            self.settings:flush()
+            return true
+        end
+    end
+    return false
+end
+
+function BinKitap:bekleyenYonetimListesi()
+    local k = self:kuyruk()
+    if #k == 0 then
+        return { { text = _("Bekleyen gönderi yok."), enabled = false } }
+    end
+    local liste = {}
+    for _i, oge in ipairs(k) do
+        liste[#liste + 1] = {
+            text = ogeEtiketi(oge),
+            keep_menu_open = true,
+            callback = function(touchmenu_instance)
+                if self:kuyruktanSil(oge) then
+                    self:bildir(_("Silindi. “Silinen gönderiler”den geri alabilirsin."), 2)
+                else
+                    self:bildir(_("Bu gönderi artık sırada değil."), 2)
+                end
+                if touchmenu_instance then
+                    touchmenu_instance.item_table = self:bekleyenYonetimListesi()
+                    touchmenu_instance:updateItems()
+                end
+            end,
+        }
+    end
+    return liste
+end
+
+function BinKitap:silinenListesi()
+    local s = self:silinenGonderiler()
+    if #s == 0 then
+        return { { text = _("Silinen gönderi yok."), enabled = false } }
+    end
+    local function yenile(touchmenu_instance)
+        if touchmenu_instance then
+            touchmenu_instance.item_table = self:silinenListesi()
+            touchmenu_instance:updateItems()
+        end
+    end
+    local liste = {
+        {
+            text = _("Hepsini sıraya al"),
+            keep_menu_open = true,
+            callback = function(touchmenu_instance)
+                local alinan, atlanan = self:silinenHepsiniSiraya()
+                local metin = T(_("%1 gönderi sıraya alındı."), alinan)
+                if atlanan > 0 then
+                    metin = metin .. "\n" .. T(_("%1 gönderi, aynı kitabın daha yeni bir işi sırada olduğu için alınmadı."), atlanan)
+                end
+                self:bildir(metin, 4)
+                yenile(touchmenu_instance)
+            end,
+        },
+        {
+            text = _("Listeyi temizle"),
+            separator = true,
+            callback = function(touchmenu_instance)
+                UIManager:show(ConfirmBox:new{
+                    text = _("Silinen gönderiler kalıcı olarak silinsin mi? Bunlar bir daha gönderilemez."),
+                    ok_text = _("Sil"),
+                    ok_callback = function()
+                        self.settings:saveSetting("silinen_gonderiler", {})
+                        self.settings:flush()
+                        yenile(touchmenu_instance)
+                    end,
+                })
+            end,
+        },
+    }
+    for _i, kayit in ipairs(s) do
+        liste[#liste + 1] = {
+            text = T(_("%1 · %2"), ogeEtiketi(kayit), kayit.silinme or "?"),
+            keep_menu_open = true,
+            callback = function(touchmenu_instance)
+                local ok, sebep = self:silinenSiraya(kayit)
+                if ok then
+                    self:bildir(_("Sıraya alındı."), 2)
+                elseif sebep == "ayni" then
+                    self:bildir(_("Aynı kitabın daha yeni bir işi sırada; bu gönderi alınmadı."), 3)
+                else
+                    self:bildir(_("Bu kayıt artık listede değil."), 2)
+                end
+                yenile(touchmenu_instance)
+            end,
+            hold_callback = function(touchmenu_instance)
+                UIManager:show(ConfirmBox:new{
+                    text = _("Bu gönderi kalıcı olarak silinsin mi?"),
+                    ok_text = _("Sil"),
+                    ok_callback = function()
+                        self:silinenKalici(kayit)
+                        yenile(touchmenu_instance)
+                    end,
+                })
+            end,
+        }
+    end
+    return liste
+end
+
 function BinKitap:menuOgeleri()
     local ogeler = {}
     if self.ekranAc then
@@ -2941,6 +3120,16 @@ function BinKitap:menuOgeleri()
         callback = function() self:yinelenenAlintilar() end,
     }
     ogeler[#ogeler + 1] = self:bekleyenlerMenuOgesi()
+    ogeler[#ogeler + 1] = {
+        text_func = function() return T(_("Bekleyenleri yönet (%1)"), #self:kuyruk()) end,
+        sub_item_table_func = function() return self:bekleyenYonetimListesi() end,
+        help_text = _("Sıradaki gönderileri tek tek sil. Silinenler “Silinen gönderiler”de durur; oradan yeniden sıraya alabilirsin."),
+    }
+    ogeler[#ogeler + 1] = {
+        text_func = function() return T(_("Silinen gönderiler (%1)"), #self:silinenGonderiler()) end,
+        sub_item_table_func = function() return self:silinenListesi() end,
+        help_text = _("Sildiğin gönderiler burada durur. Dokunursan yeniden sıraya girer; basılı tutarsan kalıcı silinir."),
+    }
     ogeler[#ogeler + 1] = { text = _("Ayarlar"), sub_item_table_func = function() return self:ayarlarMenusu() end }
     return ogeler
 end
