@@ -756,6 +756,213 @@ function BinKitap:vurguSilindiMi(kitap_id, anahtar)
     return type(k) == "table" and k[anahtar] == true
 end
 
+--- Gönderilen vurguların 1000Kitap alıntı kimliği. Vurgu açıkta silinince 1000Kitap'tan da sormak ve
+-- yanlış kitaba gidenleri listelemek için kullanılır. Biçim:
+-- { [dosya] = { [kayıt anahtarı] = { anahtar, kitap_id, id, soz, zaman } } }
+-- Kayıt anahtarı vurgu + kitaptır: aynı vurgu iki kitaba gittiyse iki kayıt tutulur.
+local GONDERILEN_ALINTI_SINIRI = 500
+
+local function metniDuzenle(s)
+    return (kirp(s or ""):gsub("%s+", " "))
+end
+
+function BinKitap:gonderilenAnahtar(vurgu_anahtari, kitap_id)
+    return tostring(vurgu_anahtari) .. "@" .. tostring(kitap_id)
+end
+
+function BinKitap:gonderilenAlintilar()
+    local s = self.settings:readSetting("gonderilen_alintilar")
+    return type(s) == "table" and s or {}
+end
+
+function BinKitap:gonderilenAlintiKaydet(oge, sonuc)
+    if oge.tur ~= "alinti" or not oge.vurgu_anahtari or not oge.dosya then return end
+    local kimlik = type(sonuc) == "table" and type(sonuc._sonuc) == "table" and sonuc._sonuc.id or nil
+    local s = self:gonderilenAlintilar()
+    s[oge.dosya] = s[oge.dosya] or {}
+    s[oge.dosya][self:gonderilenAnahtar(oge.vurgu_anahtari, oge.kitap_id)] = {
+        anahtar = oge.vurgu_anahtari, kitap_id = oge.kitap_id,
+        id = kimlik and tostring(kimlik) or nil, soz = oge.soz, zaman = os.time(),
+    }
+    -- En eski kayıtlar düşer; toplam sınırın altında kalır
+    local liste = {}
+    for dosya, kayitlar in pairs(s) do
+        for skey, kayit in pairs(kayitlar) do
+            liste[#liste + 1] = { dosya = dosya, skey = skey, zaman = kayit.zaman or 0 }
+        end
+    end
+    if #liste > GONDERILEN_ALINTI_SINIRI then
+        table.sort(liste, function(x, y) return x.zaman < y.zaman end)
+        for i = 1, #liste - GONDERILEN_ALINTI_SINIRI do
+            local x = liste[i]
+            s[x.dosya][x.skey] = nil
+            if next(s[x.dosya]) == nil then s[x.dosya] = nil end
+        end
+    end
+    self.settings:saveSetting("gonderilen_alintilar", s)
+end
+
+--- Açık kitapta 1000Kitap'a gönderilmiş ama artık vurgu olarak bulunmayan kayıtlar.
+-- Anahtarı değişmiş olsa bile aynı metni taşıyan bir vurgu varsa silinmiş sayılmaz.
+function BinKitap:silinenGonderilenAlintilar()
+    local dosya = self:acikDosya()
+    local kayitlar = dosya and self:gonderilenAlintilar()[dosya]
+    if type(kayitlar) ~= "table" or next(kayitlar) == nil then return {} end
+    local liste = self.ui.annotation and self.ui.annotation.annotations
+    if type(liste) ~= "table" then return {} end
+    local anahtarlar, metinler = {}, {}
+    for _i, a in ipairs(liste) do
+        anahtarlar[self:vurguAnahtari(a)] = true
+        metinler[metniDuzenle(a.text)] = true
+    end
+    local silinen = {}
+    for skey, kayit in pairs(kayitlar) do
+        local metin = metniDuzenle(kayit.soz)
+        if not anahtarlar[kayit.anahtar] and not (metin ~= "" and metinler[metin]) then
+            silinen[#silinen + 1] = { skey = skey, kayit = kayit }
+        end
+    end
+    return silinen
+end
+
+--- Kayıtları listeden çıkarır (sorulurken ya da silinirken; hata olursa GeriYaz ile döner).
+function BinKitap:gonderilenAlintilariCikar(dosya, kayit_listesi)
+    local s = self:gonderilenAlintilar()
+    if not s[dosya] then return end
+    for _i, x in ipairs(kayit_listesi) do s[dosya][x.skey] = nil end
+    if next(s[dosya]) == nil then s[dosya] = nil end
+    self.settings:saveSetting("gonderilen_alintilar", s)
+end
+
+-- Silme olmadıysa kayıtları geri koyar; bir sonraki vurgu değişikliğinde yeniden sorulur.
+function BinKitap:gonderilenAlintilariGeriYaz(dosya, kayit_listesi)
+    local s = self:gonderilenAlintilar()
+    s[dosya] = s[dosya] or {}
+    for _i, x in ipairs(kayit_listesi) do s[dosya][x.skey] = s[dosya][x.skey] or x.kayit end
+    self.settings:saveSetting("gonderilen_alintilar", s)
+end
+
+--- Düzeltmeden önce yanlış kitaba gönderilmiş alıntılar: kaydın kitabı şu anki kitap değil.
+function BinKitap:yanlisKitapAlintilari()
+    local dosya = self:acikDosya()
+    local kitap = dosya and self:kitapBilgisi()
+    local kayitlar = kitap and self:gonderilenAlintilar()[dosya]
+    local liste = {}
+    if type(kayitlar) ~= "table" then return liste, dosya end
+    for skey, kayit in pairs(kayitlar) do
+        if tostring(kayit.kitap_id) ~= tostring(kitap.id) then
+            liste[#liste + 1] = { skey = skey, kayit = kayit }
+        end
+    end
+    table.sort(liste, function(x, y) return (x.kayit.zaman or 0) < (y.kayit.zaman or 0) end)
+    return liste, dosya
+end
+
+--- Silinen gönderilmiş vurguların 1000Kitap'taki alıntılarını da silmek isteyip istemediğini sorar.
+-- Varsayılan "Hayır": yalnızca "Sil" onayıyla 1000Kitap'a yazılır.
+function BinKitap:silinenAlintilariSor()
+    local silinenler = self:silinenGonderilenAlintilar()
+    if #silinenler == 0 then return end
+    local dosya = self:acikDosya()
+    -- Aynı silme iki kez sorulmasın diye kayıtlar hemen ayrılır
+    self:gonderilenAlintilariCikar(dosya, silinenler)
+    local metin
+    if #silinenler == 1 then
+        metin = T(_("Sildiğin vurgu 1000Kitap'ta alıntı olarak da gönderilmişti:\n\n“%1”\n\n1000Kitap'tan da silinsin mi? Bu işlem geri alınamaz."),
+            kisalt(silinenler[1].kayit.soz, 160))
+    else
+        metin = T(_("Sildiğin vurgu 1000Kitap'ta %1 yerde alıntı olarak gönderilmişti.\n\n1000Kitap'tan da silinsin mi? Bu işlem geri alınamaz."), #silinenler)
+    end
+    UIManager:show(ConfirmBox:new{
+        text = metin,
+        ok_text = _("Sil"),
+        cancel_text = _("Hayır"),
+        ok_callback = function() self:alintilariUyeliktenSil(dosya, silinenler) end,
+    })
+end
+
+--- Menü: yanlış kitapta kalan alıntılar. Kapanıp kaybolmaz; istenince 1000Kitap'tan silinir.
+function BinKitap:yanlisKitapOgesi()
+    return {
+        text_func = function()
+            return T(_("Yanlış kitaba giden alıntılar (%1)"), #self:yanlisKitapAlintilari())
+        end,
+        help_text = _("Kitabı yanlış seçip doğrusunu seçtiysen eski kitaba giden alıntılar burada durur. Sil dersen 1000Kitap'tan silinir; doğru kitaba gönderilenler etkilenmez."),
+        callback = function()
+            local liste, dosya = self:yanlisKitapAlintilari()
+            if #liste == 0 then return self:bildir(_("Yanlış kitaba giden alıntı yok.")) end
+            UIManager:show(ConfirmBox:new{
+                text = T(_("Yanlış kitaba gönderdiğin %1 alıntı 1000Kitap'tan silinsin mi?\n\nBu işlem geri alınamaz. Doğru kitaba gönderilenler etkilenmez."), #liste),
+                ok_text = _("Sil"),
+                cancel_text = _("Vazgeç"),
+                ok_callback = function()
+                    self:gonderilenAlintilariCikar(dosya, liste)
+                    self:alintilariUyeliktenSil(dosya, liste)
+                end,
+            })
+        end,
+    }
+end
+
+--- Gönderim yanıtı alıntı kimliğini vermediyse kullanıcının 1000Kitap alıntılarında metne göre arar.
+function BinKitap:alintiKimligiBul(kayit)
+    local kadi = self.kullanici_adi
+    local hedef = metniDuzenle(kayit.soz)
+    if not kadi or hedef == "" or not kayit.kitap_id then return nil end
+    local sayfalama_bilgisi
+    for _i = 1, 10 do
+        local liste, ikinci, ucuncu = Api:okurAlintilari(kadi, sayfalama_bilgisi, kayit.kitap_id)
+        if not liste then return nil, ikinci, ucuncu end
+        for _j, q in ipairs(liste) do
+            if q.id and metniDuzenle(q.soz) == hedef then return tostring(q.id) end
+        end
+        if not ikinci then return nil end
+        sayfalama_bilgisi = ikinci
+    end
+    return nil
+end
+
+--- Onaylanan alıntıları 1000Kitap'tan siler. Hata olursa kalanları yeniden kaydeder.
+function BinKitap:alintilariUyeliktenSil(dosya, silinenler)
+    NetworkMgr:runWhenOnline(function()
+        local bekle = self:bekle(_("1000Kitap'tan siliniyor…"))
+        local silinen, bulunamayan = 0, 0
+        for i, x in ipairs(silinenler) do
+            local kimlik, err = x.kayit.id, nil
+            if not kimlik then kimlik, err = self:alintiKimligiBul(x.kayit) end
+            if err then
+                UIManager:close(bekle)
+                local kalan = {}
+                for j = i, #silinenler do kalan[#kalan + 1] = silinenler[j] end
+                self:gonderilenAlintilariGeriYaz(dosya, kalan)
+                return self:hataGoster(T(_("1000Kitap'a ulaşılamadı: %1"), tostring(err)))
+            elseif not kimlik then
+                bulunamayan = bulunamayan + 1
+            else
+                local sonuc, silme_err, silme_tur = Api:alintiKaldir(kimlik)
+                if sonuc then
+                    silinen = silinen + 1
+                elseif silme_tur == "sunucu" then
+                    bulunamayan = bulunamayan + 1 -- 1000Kitap'ta zaten yok
+                else
+                    UIManager:close(bekle)
+                    local kalan = {}
+                    for j = i, #silinenler do kalan[#kalan + 1] = silinenler[j] end
+                    self:gonderilenAlintilariGeriYaz(dosya, kalan)
+                    return self:hataGoster(T(_("1000Kitap'a ulaşılamadı: %1"), tostring(silme_err or "?")))
+                end
+            end
+        end
+        UIManager:close(bekle)
+        local mesajlar = {}
+        if silinen > 0 then mesajlar[#mesajlar + 1] = T(_("%1 alıntı 1000Kitap'tan silindi."), silinen) end
+        if bulunamayan > 0 then
+            mesajlar[#mesajlar + 1] = T(_("%1 alıntı 1000Kitap'ta bulunamadı (zaten silinmiş olabilir)."), bulunamayan)
+        end
+        self:bildir(table.concat(mesajlar, "\n"), 5)
+    end)
+end
+
 function BinKitap:kitapSecildi(s, sonra)
     local eski = self:kitapBilgisi()
     local kitap = { id = s.id, adi = s.adi, yazar = s.yazar, basili_sayfa = s.basili_sayfa, yayinevi = s.yayinevi }
@@ -774,7 +981,13 @@ function BinKitap:kitapSecildi(s, sonra)
     if not kitap.renk_baslangic then kitap.renk_baslangic = os.date("%Y-%m-%d %H:%M:%S") end
     self:kitapDegisince(kitap, eski and eski.id)
     self:kitapKaydetAyar(kitap)
-    self:bildir(T(_("Eşleşti: %1"), kitap.adi), 2)
+    local yanlis = #self:yanlisKitapAlintilari()
+    if yanlis > 0 then
+        self:bildir(T(_("Eşleşti: %1"), kitap.adi) .. "\n"
+            .. T(_("Eski kitaba giden %1 alıntı var; menüde “Yanlış kitaba giden alıntılar” ile silebilirsin."), yanlis), 6)
+    else
+        self:bildir(T(_("Eşleşti: %1"), kitap.adi), 2)
+    end
     self:acilistaOkuyorum(kitap)
     if sonra then UIManager:scheduleIn(0.5, sonra) end
 end
@@ -1104,7 +1317,7 @@ function BinKitap:vurgudanOge(kitap, a, ozel)
         tur = "alinti", kitap_id = kitap.id, kitap_adi = kitap.adi,
         soz = kirp(a.text), sayfa = sayfa, ekbilgi = kirp(a.note),
         yorum_ayari = self.settings:readSetting("yorum_ayari") or 0,
-        vurgu_anahtari = self:vurguAnahtari(a),
+        vurgu_anahtari = self:vurguAnahtari(a), dosya = self:acikDosya(),
     }
 end
 
@@ -2001,6 +2214,7 @@ function BinKitap:ogeGonder(oge)
             konu_id = oge.konu_id, yorum_ayari = oge.yorum_ayari,
         })
         if sonuc and self.sonAlintiKaydet then self:sonAlintiKaydet(oge) end
+        if sonuc then self:gonderilenAlintiKaydet(oge, sonuc) end
         return sonuc, err, tur
     elseif oge.tur == "ozel_not" then
         local sonuc, err, tur = Api:ozelNotEkle(oge.kitap_id, oge.metin, oge.anahtar)
@@ -2647,6 +2861,7 @@ function BinKitap:onAnnotationsModified()
     if not self.ui.document then return end
     UIManager:scheduleIn(3, function()
         if not self.ui.document then return end
+        self:silinenAlintilariSor()
         if self:renkTaramasi() > 0 then self:arkaPlanGonder(false) end
     end)
 end
@@ -3310,6 +3525,7 @@ function BinKitap:menuOgeleri()
         sub_item_table_func = function() return self:silinenListesi() end,
         help_text = _("Sildiğin gönderiler burada durur. Dokunursan yeniden sıraya girer; basılı tutarsan kalıcı silinir."),
     }
+    ogeler[#ogeler + 1] = self:yanlisKitapOgesi()
     ogeler[#ogeler + 1] = { text = _("Ayarlar"), sub_item_table_func = function() return self:ayarlarMenusu() end }
     return ogeler
 end

@@ -3,6 +3,13 @@
 -- indirip boş bir ortamda okur, bu yüzden burada kod çalıştırılmaz.
 return {
     {
+        surum = "1.3.17",
+        maddeler = {
+            "Gönderilmiş bir vurguyu silince, 1000Kitap'taki alıntısını da silmek isteyip istemediğin sorulur. Varsayılan Hayır; yalnızca Sil dersen 1000Kitap'tan silinir.",
+            "Yanlış kitap seçilip doğrusu seçilince eski kitaba giden alıntılar menüde \"Yanlış kitaba giden alıntılar\" altında durur. Kapanıp kaybolmaz; istediğinde silebilirsin. Doğru kitaba gönderimi etkilemez.",
+        },
+    },
+    {
         surum = "1.3.16",
         maddeler = {
             "Elle silinen vurgular \"Bu kitabın vurgularını gönder\" listesinde görünür. Otomatik gönderim onları kendiliğinden yeniden sıraya almaz; geri almak için \"Silinen gönderiler\"e de gerek yok.",
