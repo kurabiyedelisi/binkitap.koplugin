@@ -404,6 +404,11 @@ function BinKitap:eslesmeKaydet(yol, kitap, ertele)
         atlanan[yol] = nil
         self.settings:saveSetting("kutuphane_atlanan", atlanan)
     end
+    -- Yanlış eşleşme düzeltildiyse, kitap açık olmasa da dosyanın gönderim kayıtları yeni kitaba ayrılır
+    -- (açık kitapta bunu kitapSecildi / baskiSec zaten yapar)
+    if onceki and onceki.id ~= nil and tostring(onceki.id) ~= tostring(kitap.id) and yol ~= self:acikDosya() then
+        self:dosyaKitapDegisti(yol, kitap, onceki.id)
+    end
     eslesmeler[yol] = { id = kitap.id, adi = kitap.adi, yazar = kitap.yazar, basili_sayfa = kitap.basili_sayfa,
         yayinevi = kitap.yayinevi, otomatik = kitap.otomatik or nil }
     self.settings:saveSetting("eslesmeler", eslesmeler)
@@ -678,19 +683,77 @@ end
 -- kayıtları saklanır (aynı kitaba dönülürse geri gelir); yeni kitapta vurgular yeniden gönderilebilir olur.
 function BinKitap:kitapDegisince(kitap, eski_id)
     local ds = self.ui and self.ui.doc_settings
-    if not ds or eski_id == nil or kitap.id == nil or tostring(eski_id) == tostring(kitap.id) then
-        return false
-    end
-    local saklanan = ds:readSetting("binkitap_gonderilen_kitaplar") or {}
-    saklanan[tostring(eski_id)] = ds:readSetting("binkitap_gonderilen") or {}
-    ds:saveSetting("binkitap_gonderilen_kitaplar", saklanan)
-    ds:saveSetting("binkitap_gonderilen", saklanan[tostring(kitap.id)] or {})
+    if not self:gonderimKayitlariAyir(ds, kitap, eski_id) then return false end
     for _i, alan in ipairs({ "okuyorum_islendi", "okudum_islendi", "son_ko_durum", "bitis_reddedildi" }) do
         kitap[alan] = nil
     end
-    if ds.flush then ds:flush() end
-    logger.info("1000Kitap: kitap değişti, gönderim kayıtları ayrıldı", tostring(eski_id), tostring(kitap.id))
     return true
+end
+
+--- Yüklü gönderim kayıtlarını, hangi kitaba ait olduklarını koruyarak yeni kitabınkine çevirir.
+-- Önceki kitabın kayıtları saklanır, yeni kitabın kayıtları yüklenir. Tekrar çağrılırsa bir şey yapmaz.
+-- Değişiklik yaptıysa true döner. ds: kitabın ayar dosyası (açık ya da sidecar).
+function BinKitap:gonderimKayitlariAyir(ds, kitap, eski_id)
+    if not ds or kitap.id == nil then return false end
+    local yeni = tostring(kitap.id)
+    local aktif = ds:readSetting("binkitap_gonderilen_kitap")
+    if aktif == nil then aktif = eski_id end
+    if aktif == nil then
+        ds:saveSetting("binkitap_gonderilen_kitap", yeni)
+        if ds.flush then ds:flush() end
+        return false
+    end
+    if tostring(aktif) == yeni then return false end
+    local saklanan = ds:readSetting("binkitap_gonderilen_kitaplar") or {}
+    saklanan[tostring(aktif)] = ds:readSetting("binkitap_gonderilen") or {}
+    ds:saveSetting("binkitap_gonderilen_kitaplar", saklanan)
+    ds:saveSetting("binkitap_gonderilen", saklanan[yeni] or {})
+    ds:saveSetting("binkitap_gonderilen_kitap", yeni)
+    if ds.flush then ds:flush() end
+    logger.info("1000Kitap: kitap değişti, gönderim kayıtları ayrıldı", tostring(aktif), yeni)
+    return true
+end
+
+--- Kitap açık değilken dosya listesinden eşleşme değişince: dosyanın gönderim kayıtlarını ve
+-- kitap bilgisini (sidecar'da varsa) yeni kitaba göre ayırır. Açık dosya için kitapDegisince kullanılır.
+function BinKitap:dosyaKitapDegisti(yol, kitap, eski_id)
+    local ok, DocSettings = pcall(require, "docsettings")
+    if not (ok and DocSettings and DocSettings:hasSidecarFile(yol)) then return end
+    local ds = DocSettings:open(yol)
+    if not ds then return end
+    local kitap_bilgisi = ds:readSetting("binkitap")
+    self:gonderimKayitlariAyir(ds, kitap, eski_id)
+    if type(kitap_bilgisi) == "table" and tostring(kitap_bilgisi.id) ~= tostring(kitap.id) then
+        local yeni = { renk_baslangic = kitap_bilgisi.renk_baslangic }
+        for _i, alan in ipairs({ "id", "adi", "yazar", "basili_sayfa", "yayinevi", "otomatik" }) do
+            yeni[alan] = kitap[alan]
+        end
+        ds:saveSetting("binkitap", yeni)
+    end
+    if ds.flush then ds:flush() end
+end
+
+--- Elle silinmiş bir vurgu: 1000Kitap'a gitmedi. Otomatik gönderim onu kendiliğinden yeniden sıraya almaz,
+-- ama "Bu kitabın vurgularını gönder" listesinde görünür. Gönderilince ya da geri alınınca kalkar.
+function BinKitap:vurguSilinmeIsaretle(kitap_id, anahtar, sil)
+    if kitap_id == nil or not anahtar then return end
+    local s = self.settings:readSetting("silinen_vurgular")
+    if type(s) ~= "table" then s = {} end
+    local kimlik = tostring(kitap_id)
+    if sil then
+        s[kimlik] = s[kimlik] or {}
+        s[kimlik][anahtar] = true
+    elseif type(s[kimlik]) == "table" then
+        s[kimlik][anahtar] = nil
+        if next(s[kimlik]) == nil then s[kimlik] = nil end
+    end
+    self.settings:saveSetting("silinen_vurgular", s)
+end
+
+function BinKitap:vurguSilindiMi(kitap_id, anahtar)
+    local s = self.settings:readSetting("silinen_vurgular")
+    local k = type(s) == "table" and s[tostring(kitap_id)]
+    return type(k) == "table" and k[anahtar] == true
 end
 
 function BinKitap:kitapSecildi(s, sonra)
@@ -1034,12 +1097,14 @@ function BinKitap:vurgudanOge(kitap, a, ozel)
     if ozel then
         local metin = "“" .. kirp(a.text) .. "”" .. (sayfa ~= "" and T(_(" (s. %1)"), sayfa) or "")
         if kirp(a.note) ~= "" then metin = metin .. "\n\n" .. kirp(a.note) end
-        return { tur = "ozel_not", kitap_id = kitap.id, kitap_adi = kitap.adi, metin = metin, anahtar = Api.rastgeleKod(16) }
+        return { tur = "ozel_not", kitap_id = kitap.id, kitap_adi = kitap.adi, metin = metin, anahtar = Api.rastgeleKod(16),
+            vurgu_anahtari = self:vurguAnahtari(a) }
     end
     return {
         tur = "alinti", kitap_id = kitap.id, kitap_adi = kitap.adi,
         soz = kirp(a.text), sayfa = sayfa, ekbilgi = kirp(a.note),
         yorum_ayari = self.settings:readSetting("yorum_ayari") or 0,
+        vurgu_anahtari = self:vurguAnahtari(a),
     }
 end
 
@@ -2891,6 +2956,9 @@ function BinKitap:bekleyenlerMenuOgesi()
                 ok_text = _("Sil"),
                 ok_callback = function()
                     ORTAK.arka_plan = nil
+                    for _i, o in ipairs(self:kuyruk()) do
+                        if o.vurgu_anahtari then self:vurguSilinmeIsaretle(o.kitap_id, o.vurgu_anahtari, true) end
+                    end
                     self.settings:saveSetting("kuyruk", {})
                     self.settings:flush()
                     if touchmenu_instance then touchmenu_instance:updateItems() end
@@ -2922,6 +2990,7 @@ function BinKitap:kuyruktanSil(oge)
     if not yer then return false end
     table.remove(k, yer)
     self.settings:saveSetting("kuyruk", k)
+    if oge.vurgu_anahtari then self:vurguSilinmeIsaretle(oge.kitap_id, oge.vurgu_anahtari, true) end
     local kayit = {}
     for key, v in pairs(oge) do kayit[key] = v end
     kayit.silinme = os.date("%Y-%m-%d %H:%M")
@@ -2955,6 +3024,7 @@ function BinKitap:silinenSiraya(kayit)
     k[#k + 1] = oge
     self.settings:saveSetting("kuyruk", k)
     self.settings:saveSetting("silinen_gonderiler", s)
+    if oge.vurgu_anahtari then self:vurguSilinmeIsaretle(oge.kitap_id, oge.vurgu_anahtari, false) end
     self.settings:flush()
     return true
 end

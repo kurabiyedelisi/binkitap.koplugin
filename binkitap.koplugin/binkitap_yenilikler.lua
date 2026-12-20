@@ -3,6 +3,13 @@
 -- indirip boş bir ortamda okur, bu yüzden burada kod çalıştırılmaz.
 return {
     {
+        surum = "1.3.16",
+        maddeler = {
+            "Elle silinen vurgular \"Bu kitabın vurgularını gönder\" listesinde görünür. Otomatik gönderim onları kendiliğinden yeniden sıraya almaz; geri almak için \"Silinen gönderiler\"e de gerek yok.",
+            "Dosya listesinden yapılan eşleşme düzeltmesi de artık doğru çalışır: kitap açık olmasa bile gönderim kayıtları ve kitap bilgisi yeni kitaba göre ayrılır.",
+        },
+    },
+    {
         surum = "1.3.15",
         maddeler = {
             "Otomatik vurgu gönderimi: Ayarlar → Mod altında. Açıkken renk seçmeden yaptığın her vurgu kendiliğinden gider; renk kullanmıyorsan bunu açman yeter. Açtığın andan önceki vurgular gönderilmez. Görünürlük varsayılan olarak gizli, istersen herkese açık.",

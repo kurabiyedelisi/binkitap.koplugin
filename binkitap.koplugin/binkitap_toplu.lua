@@ -155,6 +155,7 @@ return function(BinKitap)
         for _i, a in ipairs(secilenler) do
             ogeler[#ogeler + 1] = self:vurgudanOge(kitap, a, ozel)
             gonderilen[self:vurguAnahtari(a)] = ozel and "gizli" or "acik"
+            self:vurguSilinmeIsaretle(kitap.id, self:vurguAnahtari(a), false)
         end
         self.ui.doc_settings:saveSetting("binkitap_gonderilen", gonderilen)
         self:topluSiraya(ogeler)
@@ -174,7 +175,9 @@ return function(BinKitap)
         local gonderilen = self.ui.doc_settings:readSetting("binkitap_gonderilen") or {}
         local bekleyen = {}
         for _i, a in ipairs(liste) do
-            if a.drawer and kirp(a.text) ~= "" and not gonderilen[self:vurguAnahtari(a)] then
+            local anahtar = self:vurguAnahtari(a)
+            -- Elle silinmiş vurgular (sıradan silinip gönderilmemiş) da burada listelenir
+            if a.drawer and kirp(a.text) ~= "" and (not gonderilen[anahtar] or self:vurguSilindiMi(kitap.id, anahtar)) then
                 bekleyen[#bekleyen + 1] = a
             end
         end
