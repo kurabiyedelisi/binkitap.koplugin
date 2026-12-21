@@ -1464,6 +1464,34 @@ function BinKitap:hizModu()
     return self.settings:isTrue("hiz_modu")
 end
 
+--- Performans modu: sıradaki işler kısa aralıkla gider, vurgu gönderimi 3 sn beklemez.
+-- Hız modu açıkken etkisizdir (o mod zaten otomatik gönderimi durdurur).
+function BinKitap:performansModu()
+    return not self:hizModu() and self.settings:isTrue("performans_modu")
+end
+
+--- Performans modunda işler arası bekleme en fazla yarım saniye olur; diğer durumda verilen aralık kullanılır.
+function BinKitap:gonderimAraligi(normal)
+    if self:performansModu() then return math.min(normal, 0.5) end
+    return normal
+end
+
+function BinKitap:performansModuAyarla(acik)
+    if acik then self.settings:makeTrue("performans_modu") else self.settings:delSetting("performans_modu") end
+    self.settings:flush()
+    self:bildir(acik and _("Performans modu açık: işler daha sık gönderilir.") or _("Performans modu kapalı."), 2)
+end
+
+function BinKitap:performansModuOgesi()
+    return {
+        text = _("Performans modu: gönderimi hızlandırır"),
+        checked_func = function() return self.settings:isTrue("performans_modu") end,
+        enabled_func = function() return not self:hizModu() end,
+        callback = function() self:performansModuAyarla(not self.settings:isTrue("performans_modu")) end,
+        help_text = _("Açıkken sıradaki işler birbirinin ardından yaklaşık yarım saniyeyle gider ve vurgu gönderimi beklemez. Wi-Fi ve pil daha çok kullanılır. Hız modundayken etkisizdir; Hız modu ayrı bir ayardır ve açık kalabilir."),
+    }
+end
+
 --- Gerçekte uygulanan ilerleme modu: hız modunda "her %10" yerine "kapatınca".
 function BinKitap:ilerlemeModu()
     local m = self.settings:readSetting("ilerleme_modu")
@@ -1516,6 +1544,7 @@ function BinKitap:modMenusu()
             },
             self:hayaletGenelOgesi(),
             self:otomatikModOgesi(),
+            self:performansModuOgesi(),
         },
         separator = true,
     }
@@ -1726,6 +1755,11 @@ function BinKitap:durumIstegi(durum)
     if not kitap then
         return self:kitapEslestir(function() self:durumIstegi(durum) end)
     end
+    -- Okuma seansı durum değişikliğinden önce sıraya girsin: 1000Kitap'ta durum "Okuyorum" değilse
+    -- seans atlanır. Bu yüzden açık oturum önce kapatılıp sıraya alınır, durum ondan sonra gelir.
+    local oturum_aciktiydi = self.seans ~= nil
+    self:seansBitir()
+    if oturum_aciktiydi and durum == Api.DURUM.okuyorum and self.ui.document then self:seansBaslat() end
     if durum == Api.DURUM.okudum then kitap.okudum_islendi = true end
     if durum == Api.DURUM.okuyorum then kitap.okuyorum_islendi = true end
     self:kitapKaydetAyar(kitap)
@@ -2435,7 +2469,7 @@ function BinKitap:yavasGonder()
             self:sinirKaydet(oge.tur)
             self.settings:flush()
             d.sinir = true
-            return devam(ARKA_ARALIK)
+            return devam(self:gonderimAraligi(ARKA_ARALIK))
         end
         if not ok then
             logger.err("1000Kitap: arka plan gönderim hatası", sonuc)
@@ -2471,7 +2505,7 @@ function BinKitap:yavasGonder()
             if oge.tur == "ileti" and self.iletiGeriAl then self:iletiGeriAl(oge) end
         end
         if not self:siradakiYer(k) then return bitir() end
-        devam(ARKA_ARALIK)
+        devam(self:gonderimAraligi(ARKA_ARALIK))
     end
     devam(2)
 end
@@ -2712,7 +2746,7 @@ function BinKitap:kuyruguGonder(sessiz, bitince, ayrintili)
         end
         if self:siradakiYer(k) then
             -- uzun sıralarda 25 işte bir kısa mola: işlemci ve pil rahatlasın
-            local bekle = (yapilan % 25 == 0) and 8 or GONDERIM_ARALIGI
+            local bekle = (yapilan % 25 == 0) and (self:performansModu() and 1 or 8) or self:gonderimAraligi(GONDERIM_ARALIGI)
             UIManager:scheduleIn(bekle, sonraki)
         else
             bitir()
@@ -2859,7 +2893,7 @@ end
 
 function BinKitap:onAnnotationsModified()
     if not self.ui.document then return end
-    UIManager:scheduleIn(3, function()
+    UIManager:scheduleIn(self:gonderimAraligi(3), function()
         if not self.ui.document then return end
         self:silinenAlintilariSor()
         if self:renkTaramasi() > 0 then self:arkaPlanGonder(false) end

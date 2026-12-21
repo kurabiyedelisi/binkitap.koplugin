@@ -3,6 +3,13 @@
 -- indirip boş bir ortamda okur, bu yüzden burada kod çalıştırılmaz.
 return {
     {
+        surum = "1.3.18",
+        maddeler = {
+            "Okuma seansı, \"Okudum\" ya da \"Okuyorum\" işaretinden önce gönderilir. Bitirdiğin kitapta seans artık atlanmaz.",
+            "Performans modu (Ayarlar → Mod): sıradaki işler birbirinin ardından yaklaşık yarım saniyeyle gider ve vurgu gönderimi 3 saniye beklemez. Hız modu ayrı bir ayar olarak kalır; hız modundayken performans modu etkisizdir.",
+        },
+    },
+    {
         surum = "1.3.17",
         maddeler = {
             "Gönderilmiş bir vurguyu silince, 1000Kitap'taki alıntısını da silmek isteyip istemediğin sorulur. Varsayılan Hayır; yalnızca Sil dersen 1000Kitap'tan silinir.",

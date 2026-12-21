@@ -4,7 +4,7 @@ Kobo'da (ya da KOReader çalışan herhangi bir e-okuyucuda) okuduğun kitabı 1
 
 > Bu eklenti 1000Kitap'ın resmi bir ürünü değildir. Sitenin kendi kullandığı bağlantılarla çalışır; 1000Kitap tarafında bir değişiklik olursa eklentinin de güncellenmesi gerekebilir.
 
-**Sürüm:** 1.3.17 · **Gerekenler:** KOReader 2024.07 ya da daha yenisi, bir 1000Kitap hesabı
+**Sürüm:** 1.3.18 · **Gerekenler:** KOReader 2024.07 ya da daha yenisi, bir 1000Kitap hesabı
 
 ## Neler yapar
 
@@ -204,6 +204,12 @@ Eklenti açıkken KOReader yavaşlıyorsa: **Araçlar → 1000Kitap → Ayarlar 
 - Sayfa ilerlemesi "her %10" yerine kapanışta sıraya alınır.
 
 Alıntılar, durumlar ve ilerleme sırada bekler; **Bekleyen gönderiler**'e dokununca (ya da **1000Kitap: bekleyenleri gönder** hareketiyle) gider. Hız modu hiçbir ayarını değiştirmez: **Normal mod**'a dönünce her şey senin ayarlarınla eskisi gibi çalışır ve bekleyenler gönderilir. Hareketlere **1000Kitap: hız modu aç/kapat** de eklenebilir.
+
+### Performans modu
+
+**Araçlar → 1000Kitap → Ayarlar → Mod → Performans modu.** Açıkken sıradaki işler birbirinin ardından yaklaşık yarım saniyeyle gider ve vurgu gönderimi 3 saniye beklemez. Wi-Fi ve pil daha çok kullanılır. Hız modu ayrıdır: hız modu açıkken performans modu etkisizdir, ama iki ayar da birlikte açık kalabilir.
+
+Bitirdiğin kitapta okuma seansı artık "Okudum" işaretinden önce gönderilir; böylece seans "Okuyorum" olmadığı için atlanmaz.
 
 ### Hayalet modu
 
