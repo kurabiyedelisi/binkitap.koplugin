@@ -1492,6 +1492,36 @@ function BinKitap:performansModuOgesi()
     }
 end
 
+---------------------------------------------------------------------------
+-- Toplu çekme hızı: kütüphane sayfaları ve kitap eşleştirme arasındaki beklemeler.
+-- Mod değil, ayrı bir ayar. Varsayılan "yavaş": aralar açık, ekran işlemler arasında yenilenir.
+---------------------------------------------------------------------------
+
+function BinKitap:topluHizli()
+    return self.settings:isTrue("toplu_hizli")
+end
+
+--- Yavaş ya da hızlı değere göre bekleme süresini döndürür.
+function BinKitap:topluBekleme(yavas, hizli)
+    if self:topluHizli() then return hizli end
+    return yavas
+end
+
+function BinKitap:topluHizliAyarla(acik)
+    if acik then self.settings:makeTrue("toplu_hizli") else self.settings:delSetting("toplu_hizli") end
+    self.settings:flush()
+    self:bildir(acik and _("Toplu çekme hızlı: aralar kısaltıldı.") or _("Toplu çekme yavaş: aralar açık."), 2)
+end
+
+function BinKitap:topluHizliOgesi()
+    return {
+        text = _("Toplu çekme hızlı"),
+        checked_func = function() return self:topluHizli() end,
+        callback = function() self:topluHizliAyarla(not self:topluHizli()) end,
+        help_text = _("Kapalıyken (varsayılan) kütüphane sayfaları ve kitap eşleştirme arasında bekleme kalır; ekran işlemler arasında yenilenir. Açıkken bekleme çok kısalır, işlem daha hızlı biter; ama ekran daha uzun süre yanıt vermeyebilir. Mod ayarlarından bağımsızdır."),
+    }
+end
+
 --- Gerçekte uygulanan ilerleme modu: hız modunda "her %10" yerine "kapatınca".
 function BinKitap:ilerlemeModu()
     local m = self.settings:readSetting("ilerleme_modu")
@@ -3070,6 +3100,7 @@ function BinKitap:ayarlarMenusu()
         },
         self:okuyorumZamaniMenusu(),
         self:yenidenOkumaMenusu(),
+        self:topluHizliOgesi(),
         {
             text = _("Kitap bitince bitiş ekranını göster"),
             checked_func = function() return self.settings:nilOrTrue("bitis_ekrani") end,

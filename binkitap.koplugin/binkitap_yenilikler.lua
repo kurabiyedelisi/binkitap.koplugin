@@ -3,6 +3,12 @@
 -- indirip boş bir ortamda okur, bu yüzden burada kod çalıştırılmaz.
 return {
     {
+        surum = "1.3.19",
+        maddeler = {
+            "Toplu çekme hızı (Ayarlar → Toplu çekme hızlı): kütüphane sayfaları çekilirken ve kitap eşleştirilirken işlemler arası bekleme kısalır. Mod ayarlarından ayrıdır. Kapalıyken (varsayılan) eskisi gibi, aralar açık kalır.",
+        },
+    },
+    {
         surum = "1.3.18",
         maddeler = {
             "Okuma seansı, \"Okudum\" ya da \"Okuyorum\" işaretinden önce gönderilir. Bitirdiğin kitapta seans artık atlanmaz.",

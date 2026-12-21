@@ -18,9 +18,13 @@ local logger = require("logger")
 local _ = require("gettext")
 local T = require("ffi/util").template
 
-local ARAMA_ARALIGI = 1.5  -- saniye; kitaplar arası: hem 1000Kitap'ı yormamak hem dokunuşlara yer açmak için
+local ARAMA_ARALIGI = 1.5  -- saniye; kitaplar arası (yavaş): hem 1000Kitap'ı yormamak hem dokunuşlara yer açmak için
+local ARAMA_HIZLI = 0.2    -- saniye; kitaplar arası (Toplu çekme hızlı açıkken)
 local PARCA = 20           -- bu kadar kitapta bir: ayarları yaz, belleği topla, cihazı dinlendir
-local DINLENME = 10        -- saniye
+local DINLENME = 10        -- saniye (yavaş)
+local DINLENME_HIZLI = 2   -- saniye (Toplu çekme hızlı açıkken)
+local SAYFA_ARALIK = 0.3   -- saniye; kütüphane sayfaları arası (yavaş)
+local SAYFA_ARALIK_HIZLI = 0.05
 
 return function(BinKitap)
     local Api, Y = BinKitap.Api, BinKitap.Y
@@ -329,12 +333,13 @@ return function(BinKitap)
         local adim
         local function sonraki()
             if iptal then return bitir(true) end
+            local dinlenme = self:topluBekleme(DINLENME, DINLENME_HIZLI)
             if i > 0 and i % PARCA == 0 and i < #dosyalar then
                 araKayit()
-                goster(T(_("\n\nCihaz %1 saniye dinleniyor…"), DINLENME))
-                UIManager:scheduleIn(DINLENME, adim)
+                goster(T(_("\n\nCihaz %1 saniye dinleniyor…"), dinlenme))
+                UIManager:scheduleIn(dinlenme, adim)
             else
-                UIManager:scheduleIn(ARAMA_ARALIGI, adim)
+                UIManager:scheduleIn(self:topluBekleme(ARAMA_ARALIGI, ARAMA_HIZLI), adim)
             end
         end
 
@@ -559,7 +564,7 @@ return function(BinKitap)
             end
             return self:bildir(T(_("Kütüphanendeki %1 kitabın hepsi eşleşmiş."), #hepsi))
         end
-        local dakika = math.max(1, math.ceil(#yapilacak * (ARAMA_ARALIGI + 2 + DINLENME / PARCA) / 60))
+        local dakika = math.max(1, math.ceil(#yapilacak * (self:topluBekleme(ARAMA_ARALIGI, ARAMA_HIZLI) + 2 + self:topluBekleme(DINLENME, DINLENME_HIZLI) / PARCA) / 60))
         UIManager:show(ConfirmBox:new{
             text = T(_("Kütüphanende %1 kitap var; %2 tanesi henüz eşleşmemiş.\n\nISBN'i ya da başlığı ve yazarı birebir tutanları kendim eşleştireceğim, emin olamadıklarını sonda soracağım. Okuma durumların değişmez.\n\nTahmini süre: yaklaşık %3 dakika. İstediğin an durdurabilirsin."), #hepsi, #yapilacak, dakika),
             ok_text = _("Başlat"),
@@ -910,7 +915,7 @@ return function(BinKitap)
                     return cb(hepsi)
                 end
                 if sayfa % 3 == 0 then goster() end
-                UIManager:scheduleIn(0.3, adim)
+                UIManager:scheduleIn(self:topluBekleme(SAYFA_ARALIK, SAYFA_ARALIK_HIZLI), adim)
             end
             goster()
             adim()
