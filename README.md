@@ -4,7 +4,7 @@ Kobo'da (ya da KOReader çalışan herhangi bir e-okuyucuda) okuduğun kitabı 1
 
 > Bu eklenti 1000Kitap'ın resmi bir ürünü değildir. Sitenin kendi kullandığı bağlantılarla çalışır; 1000Kitap tarafında bir değişiklik olursa eklentinin de güncellenmesi gerekebilir.
 
-**Sürüm:** 1.3.19 · **Gerekenler:** KOReader 2024.07 ya da daha yenisi, bir 1000Kitap hesabı
+**Sürüm:** 1.3.20 · **Gerekenler:** KOReader 2024.07 ya da daha yenisi, bir 1000Kitap hesabı
 
 ## Neler yapar
 
@@ -60,6 +60,8 @@ Tarayıcıda 1000Kitap'tan çıkış yaparsan bu oturum kapanır ve eklenti "gir
 
 ## Kullanım
 
+Menü başlıklara ayrıldı: **Bu kitap**, **Kütüphane**, **Keşif**, **Alıntılar**, **Gönderim** ve **Ayarlar**. Çoğu ekranda bir şeye dokununca menü artık tamamen kapanmaz, açık kalır ve işaretler hemen güncellenir. Kapatmak için menü dışına dokun ya da **Kapat**'ı kullan.
+
 ### 1000Kitap ekranı
 
 Ekrana ulaşmanın en kolay yolları:
@@ -103,7 +105,7 @@ Ekran hafızadaki bilgilerle hemen açılır, kendi başına internete çıkmaz;
 - **Yeniden okuma:** 1000Kitap'ta **Okudum** olan bir kitabı yeniden okumaya başlayınca eski okuman bozulmaz; 1000Kitap'ta **yeni bir okuma** başlar; sitedeki **+ → 2. okumayı ekle → Okuyorum** ile aynı şey. Okumaya başlayınca (%2 ya da 20 sayfa) ya da sayfan gönderilirken bir kez "Yeniden mi okuyorsun?" diye sorar; **Hayır, sadece bakıyorum** dersen o kitap için 30 gün sormaz. Menüden elle **Okuyorum** seçersen sormadan yeni okuma açılır. Her yeniden okuma bir okuma daha ekler (3., 4. … okuma); her birinin sonunda bitiş ekranı yine çıkar. Zaten Okudum olan kitabı yeniden okuyup bitirdiysen (bitiş ekranı ya da menüden Okudum), bu okumayı yeni okuma olarak eklemeyi sorar; toplu aktarımda sormaz. KOReader'da durum değişince (Beklemede, Okunacak) Okudum olan kitaba kendiliğinden dokunulmaz. Sormasın istersen: **Ayarlar → Okunmuş kitabı yeniden açınca** (Sor / Sormadan yeni okuma başlat / Dokunma).
 - **Ters yön:** Durumu 1000Kitap'ta (sitede ya da telefonda) değiştirdiysen, kitabı Kobo'da açınca KOReader'daki durumu da değiştirmeyi önerir: Okudum → Bitti, Yarım bıraktım → Beklemede, Okuyorum → Okunuyor. Kapatmak için: **Ayarlar → 1000Kitap'taki değişiklikleri KOReader'a yansıt.**
 - **Bitiş ekranı:** Kitap bitince "Okudum", 1–10 puan ve inceleme tek ekranda.
-- **Okuma ilerlemesi ve seanslar:** Kaçıncı sayfada olduğunu ve okuma süreni gönderir. Ayar hiç seçilmediyse ilk kitap açılışında bir kez sorulur: kitabı kapatınca / uykuya geçince, her %10'da bir ya da gönderme (sonradan: **Ayarlar → Okuma ilerlemesi**). Sayfa yalnızca 1000Kitap'ta **Okuyorum** olan kitaba yazılır; okuman başka bir baskıdaysa o okumaya yazılır. Gönderilmezse sebebi **Hata günlüğü**'nde görünür.
+- **Okuma ilerlemesi ve seanslar:** Kaçıncı sayfada olduğunu ve okuma süreni gönderir. Üç kip birbirinden bağımsızdır ve birkaçını birden açabilirsin: kitabı kapatınca / uykuya geçince, her %10'da bir ve her N sayfada bir (N'i sen seçersin). **Hepsini seç** üçünü birden açar, **Gönderme** hepsini kapatır. Ayar hiç seçilmediyse ilk kitap açılışında bir kez sorulur (sonradan: **Ayarlar → Gönderim → Okuma ilerlemesi**). Sayfa yalnızca 1000Kitap'ta **Okuyorum** olan kitaba yazılır; okuman başka bir baskıdaysa o okumaya yazılır. Gönderilmezse sebebi **Hata günlüğü**'nde görünür.
   1000Kitap'ta "Okuduğun sayfa sayısını güncellerken yeni bir gönderi paylaşılsın mı?" ayarı açıksa her güncelleme herkese açık bir gönderi olur; istemiyorsan o ayarı sitede kapat.
 - **Sayfamı şimdi gönder:** Okurken menüde (ve 1000Kitap ekranında **Durum**'da). Sayfanı hemen gönderir ve sonucu söyler; kitap 1000Kitap'ta Okuyorum değilse önce Okuyorum yapmayı önerir. **Okudum** olan kitapta sorar: **Yeniden okuyorum** (eski okuman durur, bugünden başlayan yeni bir okuma açılır) ya da **Okudum yanlış** (durum Okuyorum'a çevrilir). Kendiliğinden giden ilerleme Okudum olan kitaba sayfa yazmaz; yeniden okuyup okumadığını sorar (yukarıya bak).
 
@@ -184,6 +186,10 @@ Kobo'nun kendi okuyucusunda (Nickel) yaptıklarını KOReader'a aktarır. Önced
 - **Hızlı arama.** Her not, Kobo'nun kaydettiği bölümde, bulunduğu yerin biraz öncesinden aranır; ancak orada bulunamazsa bütün kitapta aranır. İlk aktarım (yüzlerce notlu eski kitaplar) yine biraz sürebilir; sonrakilerde yalnızca yeni notlar aranır.
 - **Eski Kobo Senkron eklentisini kullanıyorduysan:** ayarların, aktarılmış notların, hareketlerin ve SimpleUI'deki Kobo düğmen aynen çalışır. Eski eklenti hâlâ açıksa, ikisi aynı işi yapmasın diye Kobo işlerini o yapar ve 1000Kitap onu kapatmayı önerir. Kapatınca `koreader/plugins/kobosync.koplugin` klasörünü silebilirsin.
 
+### Alıntılarımda ara
+
+**Alıntılar → Alıntılarımda ara** (hesabın bağlıyken). İki kapsam var: **Tüm alıntılarımda ara** profilindeki bütün alıntılarını kelimeyle süzer; **Bu kitabın alıntılarında ara** yalnızca açık kitabın alıntılarına bakar. Sonuçlar en yeni üstte gelir; birine dokunursan alıntının tamamı açılır. Çekilen liste 10 dakika saklanır, bu sürede yeni aramalar hemen sonuç verir. Çok alıntın varsa liste birkaç sayfada çekilir; ilerleme penceresine dokunursan çekme durur ve arama yapılmaz.
+
 ### Yinelenen alıntıları temizle
 
 **Araçlar → 1000Kitap → Yinelenen alıntıları temizle.** Profilindeki Alıntılar bölümünü baştan sona okur. Aynı kitapta metni aynı olan alıntılardan (boşluk, noktalama, tırnak ve büyük/küçük harf farkı gözetilmez) **ilk gönderileni bırakır**, sonrakileri silinmek üzere sayar. Silmeden önce kaç tane olduğunu ve listesini gösterir, onay ister; silmek geri alınamaz.
@@ -201,7 +207,7 @@ Eklenti açıkken KOReader yavaşlıyorsa: **Araçlar → 1000Kitap → Ayarlar 
 - Kitap açılınca Kobo notları alınmaz, dosya tarayıcısında Kobo taraması yapılmaz (elle: **Kobo Senkron → Şimdi tara**).
 - Açılışta 1000Kitap durumuna bakılmaz, ISBN ile kendiliğinden eşleştirilmez, basılı sayfa sayısı indirilmez.
 - Hedef ve alıntı tazeleme, güncelleme denetimi ve "Okudum"dan sonraki hedef bildirimi yapılmaz.
-- Sayfa ilerlemesi "her %10" yerine kapanışta sıraya alınır.
+- Sayfa ilerlemesi "her %10" ya da "her N sayfada bir" yerine kapanışta sıraya alınır.
 
 Alıntılar, durumlar ve ilerleme sırada bekler; **Bekleyen gönderiler**'e dokununca (ya da **1000Kitap: bekleyenleri gönder** hareketiyle) gider. Hız modu hiçbir ayarını değiştirmez: **Normal mod**'a dönünce her şey senin ayarlarınla eskisi gibi çalışır ve bekleyenler gönderilir. Hareketlere **1000Kitap: hız modu aç/kapat** de eklenebilir.
 
@@ -233,7 +239,7 @@ Açınca sırada bekleyen kendiliğinden işler silinir. Hayalet modundayken yap
 - **Vurgu silinince 1000Kitap:** Gönderilmiş bir vurguyu kitapta silersen, 1000Kitap'taki alıntısını da silmek isteyip istemediğin sorulur. Varsayılan Hayır; yalnızca Sil dersen 1000Kitap'tan silinir. Alıntının kimliği gönderim yanıtında yoksa metninden bulunur.
 - **Bekleyenleri yönet:** Sıradaki gönderileri tek tek silebilirsin. Silinenler **Silinen gönderiler**'de durur; dokunarak yeniden sıraya alır, basılı tutarak kalıcı silersin. En son 100 silinen gönderi tutulur. Sildiğin alıntılar **Bu kitabın vurgularını gönder** listesinde yeniden görünür ve kendiliğinden tekrar sıraya girmez.
 - **Yanlış kitaba giden alıntılar:** Kitabı yanlış seçip doğrusunu seçtiysen eski kitaba giden alıntılar menüde durur ve sayısı gösterilir. Dokunursan 1000Kitap'tan silinmesini onaylayabilirsin; liste kapanıp kaybolmaz, istediğinde dönüp silersin. Yalnızca yanlış kitaptaki alıntılar silinir; doğru kitaba gönderilenler etkilenmez.
-- **Uykuya geçerken gönderim:** Cihaz uykuya geçerken Wi-Fi açıksa sıradaki birkaç iş (en fazla 5, en fazla 8 saniye) hemen gönderilir. Kalanlar cihaz uyanınca ya da Wi-Fi bağlanınca sürer. **Ayarlar → Uykuya geçerken bekleyenleri gönder** ile kapatılabilir.
+- **Uykuya geçerken gönderim:** Cihaz uykuya geçerken Wi-Fi açıksa sıradaki birkaç iş (en fazla 5, en fazla 8 saniye) hemen gönderilir. Kalanlar cihaz uyanınca ya da Wi-Fi bağlanınca sürer. **Ayarlar → Uyku** altında üç seçenek ayrı ayrı açılıp kapanır: **Güç düğmesiyle elle uyku**, **Otomatik uyku (zaman aşımı)** ve **Eklentinin uyku düğmesiyle uyuyunca**. **Gönder ve uyku moduna geç** bekleyenleri gönderip cihazı uyutur. Eklenti güç düğmesi ile zaman aşımını birbirinden ayıramaz; ikisinden biri açıksa iki durumda da gönderir.
 - **İhtiyaç anında Wi-Fi** açıksa kitabı kapattığında Wi-Fi'yi açar, gönderir, kapatır.
 - KOReader'ın hareket ayarlarında beş eylem var: **1000Kitap: ekranı aç**, **1000Kitap: bekleyenleri gönder**, **1000Kitap: Okuyacaklarıma ekle**, **1000Kitap: ileti yaz**, **1000Kitap: ne okusam?** Kobo için üç eylem daha: **Kobo: şimdi senkronize et**, **Kobo senkron menüsü**, **Kobo'da notlu kitaplar**.
 

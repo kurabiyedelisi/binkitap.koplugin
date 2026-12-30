@@ -677,6 +677,17 @@ local function kontrol(kosul, ad)
   print((kosul and "  ✓ " or "  ✗ ") .. ad)
   if not kosul then hatalar = hatalar + 1 end
 end
+-- Gruplanmış menüde (sub_item_table içinde) bir öğeyi derinlemesine arar.
+-- rawset: ana bloktaki 200 yerel değişken sınırını ve strict kontrolünü aşmadan tanımlanır.
+rawset(_G, "derinBul", function(liste, kosul)
+  for _, o in ipairs(liste or {}) do
+    local ok, uyar = pcall(kosul, o)
+    if ok and uyar then return o end
+    local bulunan = derinBul(o.sub_item_table, kosul)
+    if bulunan then return bulunan end
+  end
+  return nil
+end)
 
 ------------------------------------------------------------------ eklenti
 local Plugin = dofile(EKLENTI .. "/main.lua")
@@ -1069,8 +1080,7 @@ menuSec(son("Menu"), function(it) return it.yol == "/kobo/Kafka/Bilinmeyen.epub"
 dugme(son("ButtonDialog"), "Atla").callback()
 kontrol(fm:atlananSayisi() == 1 and fm:belirsizSayisi() == 0, "atlanan listeye geçti")
 local mo = fm:menuOgeleri()
-local atl_oge
-for _, o in ipairs(mo) do if o.text_func and o.text_func():find("^Atlananlar") then atl_oge = o end end
+local atl_oge = derinBul(mo, function(o) return o.text_func and o.text_func():find("^Atlananlar") end)
 kontrol(atl_oge.text_func() == "Atlananlar (1)" and atl_oge.enabled_func(), "menüde sayı: " .. atl_oge.text_func())
 atl_oge.callback()
 local al = son("Menu")
@@ -1212,16 +1222,13 @@ fm.settings:saveSetting("kitapliga_ekle", nil)
 do
 print("28) GitHub'dan güncelleme")
 local G = Plugin._guncelleme
-kontrol(Plugin.SURUM == "1.3.19", "sürüm _meta.lua'dan okundu: " .. tostring(Plugin.SURUM))
-kontrol(G.dahaYeni("1.2.30", "1.2.9") and G.dahaYeni("1.3", "1.2.9") and not G.dahaYeni("1.3.21", "1.3.21")
-  and not G.dahaYeni("1.3.20", "1.3.21"), "sürüm karşılaştırma sayıyla yapılıyor")
+kontrol(Plugin.SURUM == "1.3.20", "sürüm _meta.lua'dan okundu: " .. tostring(Plugin.SURUM))
+kontrol(G.dahaYeni("1.2.30", "1.2.9") and G.dahaYeni("1.3", "1.2.9") and not G.dahaYeni("1.3.22", "1.3.22")
+  and not G.dahaYeni("1.3.21", "1.3.22"), "sürüm karşılaştırma sayıyla yapılıyor")
 local ayar_ogeleri = fm:ayarlarMenusu()
-local gun_oge, oto_oge
-for _, o in ipairs(ayar_ogeleri) do
-  if o.text and o.text:find("^Güncellemeleri denetle") then gun_oge = o end
-  if o.text == "Haftada bir kendiliğinden denetle" then oto_oge = o end
-end
-kontrol(gun_oge and gun_oge.text == "Güncellemeleri denetle (sürüm 1.3.19)" and oto_oge and oto_oge.checked_func(),
+local gun_oge = derinBul(ayar_ogeleri, function(o) return o.text and o.text:find("^Güncellemeleri denetle") end)
+local oto_oge = derinBul(ayar_ogeleri, function(o) return o.text == "Haftada bir kendiliğinden denetle" end)
+kontrol(gun_oge and gun_oge.text == "Güncellemeleri denetle (sürüm 1.3.20)" and oto_oge and oto_oge.checked_func(),
   "ayarlarda denetle düğmesi ve varsayılan açık haftalık denetim")
 
 local DIZ = GERCEK .. "/binkitap.koplugin"
@@ -1229,7 +1236,7 @@ gercek_lfs.mkdir(GERCEK); gercek_lfs.mkdir(DIZ)
 local function yaz(yol, m) local h = assert(io.open(yol, "wb")); h:write(m); h:close() end
 local function oku(yol) local h = io.open(yol, "rb"); if not h then return nil end; local m = h:read("*a"); h:close(); return m end
 yaz(DIZ .. "/main.lua", "-- eski main\n")
-yaz(DIZ .. "/_meta.lua", 'return { version = "1.3.19" }\n')
+yaz(DIZ .. "/_meta.lua", 'return { version = "1.3.20" }\n')
 yaz(DIZ .. "/ayar.lua", 'return { oturum_kodu = "GIZLI" }\n')
 fm.path = DIZ
 
@@ -1259,25 +1266,25 @@ local function depoKur(surum, dosyalar, bozuk)
   GITHUB[listeAdres("main")] = encode(liste)
 end
 
-depoKur("1.3.19", { ["main.lua"] = "-- aynı\n" })
+depoKur("1.3.20", { ["main.lua"] = "-- aynı\n" })
 fm:guncellemeDenetle(false)
-kontrol(son("InfoMessage").text == "En son sürümü kullanıyorsun (1.3.19).", "güncel: " .. son("InfoMessage").text)
+kontrol(son("InfoMessage").text == "En son sürümü kullanıyorsun (1.3.20).", "güncel: " .. son("InfoMessage").text)
 kontrol(fm.settings:readSetting("guncelleme_son_denetim") == os.time(), "denetim zamanı kaydedildi")
 
 GITHUB[depo.ham .. "_meta.lua"] = 503
 fm:guncellemeDenetle(false)
 kontrol(son("InfoMessage").text:find("HTTP 503", 1, true) ~= nil, "hata gösterildi: " .. son("InfoMessage").text)
 
-depoKur("1.3.20", { ["main.lua"] = "-- yeni main\nreturn 1\n", ["binkitap_yeni.lua"] = "return {}\n", ["ayar.lua"] = "return { oturum_kodu = \"SIFIRLANDI\" }\n",
-  ["binkitap_yenilikler.lua"] = 'return { { surum = "1.3.20", maddeler = { "Yeni şey bir", "Yeni şey iki" } }, { surum = "1.3.19", maddeler = { "Eski şey" } } }\n' })
+depoKur("1.3.21", { ["main.lua"] = "-- yeni main\nreturn 1\n", ["binkitap_yeni.lua"] = "return {}\n", ["ayar.lua"] = "return { oturum_kodu = \"SIFIRLANDI\" }\n",
+  ["binkitap_yenilikler.lua"] = 'return { { surum = "1.3.21", maddeler = { "Yeni şey bir", "Yeni şey iki" } }, { surum = "1.3.20", maddeler = { "Eski şey" } } }\n' })
 fm:guncellemeDenetle(false)
 local gk = son("ConfirmBox")
-kontrol(gk and gk.text:find("yeni sürümü var: 1.3.20 (sendeki 1.3.19)", 1, true) ~= nil, "yeni sürüm soruldu")
+kontrol(gk and gk.text:find("yeni sürümü var: 1.3.21 (sendeki 1.3.20)", 1, true) ~= nil, "yeni sürüm soruldu")
 kontrol(gk.text:find("Yenilikler:\n• Yeni şey bir\n• Yeni şey iki", 1, true) and not gk.text:find("Eski şey", 1, true),
   "onay penceresinde yalnızca yeni sürümün notları: " .. gk.text:gsub("\n", " / "))
 gk.ok_callback()
 kontrol(oku(DIZ .. "/main.lua") == "-- yeni main\nreturn 1\n" and oku(DIZ .. "/binkitap_yeni.lua") == "return {}\n"
-  and oku(DIZ .. "/_meta.lua"):find("1.3.20", 1, true), "yeni dosyalar yerinde")
+  and oku(DIZ .. "/_meta.lua"):find("1.3.21", 1, true), "yeni dosyalar yerinde")
 kontrol(oku(DIZ .. "/ayar.lua") == 'return { oturum_kodu = "GIZLI" }\n', "ayar.lua'ya dokunulmadı")
 local ayar_istendi = false
 local sabit_indirme, dal_indirme = false, false
@@ -1290,64 +1297,64 @@ kontrol(sabit_indirme and not dal_indirme, "dosyalar commit'e sabit adresten ind
 kontrol(not ayar_istendi, "depodaki ayar.lua indirilmedi bile")
 kontrol(oku(DIZ .. "/.yedek/main.lua") == "-- eski main\n", "eski sürüm .yedek'te")
 kontrol(gercek_lfs.attributes(DIZ .. "/.guncelleme/main.lua", "mode") == nil, "geçici klasörde dosya kalmadı")
-kontrol(son("Restart") and son("Restart").text:find("1.3.20", 1, true), "yeniden başlatma istendi")
-kontrol(fm.settings:readSetting("guncelleme_kurulan") == "1.3.20", "kurulan sürüm kaydedildi")
+kontrol(son("Restart") and son("Restart").text:find("1.3.21", 1, true), "yeniden başlatma istendi")
+kontrol(fm.settings:readSetting("guncelleme_kurulan") == "1.3.21", "kurulan sürüm kaydedildi")
 fm:guncellemeDenetle(false)
-kontrol(son("InfoMessage").text:find("1.3.20 zaten indirildi", 1, true) ~= nil, "yeniden başlatmadan önce tekrar sormuyor")
+kontrol(son("InfoMessage").text:find("1.3.21 zaten indirildi", 1, true) ~= nil, "yeniden başlatmadan önce tekrar sormuyor")
 
 local once_main = oku(DIZ .. "/main.lua")
-depoKur("1.3.20", { ["main.lua"] = "bu lua değil (\n" })
-fm:guncellemeKur("1.3.20")
+depoKur("1.3.21", { ["main.lua"] = "bu lua değil (\n" })
+fm:guncellemeKur("1.3.21")
 kontrol(son("InfoMessage").text:find("main.lua bozuk", 1, true) and oku(DIZ .. "/main.lua") == once_main,
   "bozuk dosya: hiçbir şey değişmedi")
-depoKur("1.3.20", { ["main.lua"] = "return 2\n" }, { boyut = "main.lua" })
-fm:guncellemeKur("1.3.20")
+depoKur("1.3.21", { ["main.lua"] = "return 2\n" }, { boyut = "main.lua" })
+fm:guncellemeKur("1.3.21")
 kontrol(son("InfoMessage").text:find("main.lua tam inmedi", 1, true) and son("InfoMessage").text:find("birkaç dakika sonra", 1, true)
   and oku(DIZ .. "/main.lua") == once_main, "eksik indirme: hiçbir şey değişmedi")
-depoKur("1.3.20", { ["main.lua"] = "return 2\n", ["resimler"] = "x" }, { klasor = "resimler" })
-fm:guncellemeKur("1.3.20")
+depoKur("1.3.21", { ["main.lua"] = "return 2\n", ["resimler"] = "x" }, { klasor = "resimler" })
+fm:guncellemeKur("1.3.21")
 kontrol(son("InfoMessage").text:find("elle kurulmalı", 1, true) and oku(DIZ .. "/main.lua") == once_main,
   "yeni klasör içeren sürüm otomatik kurulmadı")
 
 -- yayından hemen sonra: dal adresleri (ham önbellek) hâlâ eski dosyaları veriyor
-depoKur("1.3.20", { ["main.lua"] = "return 24\n", ["binkitap_yenilikler.lua"] = 'return { { surum = "1.3.20", maddeler = { "Dört" } } }\n' })
-GITHUB[HAM .. "_meta.lua"] = 'return { version = "1.3.19" }\n'
+depoKur("1.3.21", { ["main.lua"] = "return 24\n", ["binkitap_yenilikler.lua"] = 'return { { surum = "1.3.21", maddeler = { "Dört" } } }\n' })
+GITHUB[HAM .. "_meta.lua"] = 'return { version = "1.3.20" }\n'
 GITHUB[HAM .. "main.lua"] = "-- yeni main\nreturn 1\n"
 GITHUB[HAM .. "binkitap_yenilikler.lua"] = 'return {}\n'
 fm.settings:delSetting("guncelleme_kurulan")
 fm:guncellemeDenetle(false)
 local bk = son("ConfirmBox")
-kontrol(bk and bk.text:find("yeni sürümü var: 1.3.20", 1, true) and bk.text:find("• Dört", 1, true),
+kontrol(bk and bk.text:find("yeni sürümü var: 1.3.21", 1, true) and bk.text:find("• Dört", 1, true),
   "bayat önbellekte bile yeni sürüm ve notları görüldü")
 bk.ok_callback()
-kontrol(oku(DIZ .. "/main.lua") == "return 24\n" and oku(DIZ .. "/_meta.lua"):find("1.3.20", 1, true),
+kontrol(oku(DIZ .. "/main.lua") == "return 24\n" and oku(DIZ .. "/_meta.lua"):find("1.3.21", 1, true),
   "bayat önbellek: commit'e sabit dosyalar kuruldu")
-kontrol(son("Restart") and son("Restart").text:find("1.3.20", 1, true), "bayat önbellek: kurulum tamamlandı")
+kontrol(son("Restart") and son("Restart").text:find("1.3.21", 1, true), "bayat önbellek: kurulum tamamlandı")
 once_main = oku(DIZ .. "/main.lua")
 
 -- commit bulunamazsa dal adreslerine düşer; eski dosyalarla karışık kurulum yapmaz
 GITHUB[REF] = 403
-GITHUB[HAM .. "_meta.lua"] = 'return { version = "1.3.19" }\n'
+GITHUB[HAM .. "_meta.lua"] = 'return { version = "1.3.20" }\n'
 GITHUB[listeAdres("main")] = encode({ { type = "file", name = "_meta.lua", size = #GITHUB[HAM .. "_meta.lua"] },
   { type = "file", name = "main.lua", size = #GITHUB[HAM .. "main.lua"] } })
-fm:guncellemeKur("1.3.21")
+fm:guncellemeKur("1.3.22")
 kontrol(son("InfoMessage").text:find("henüz yeni sürümün dosyalarını vermiyor", 1, true) and oku(DIZ .. "/main.lua") == once_main,
   "dal adresi eski sürümü verince kurulum yapılmadı")
-depoKur("1.3.21", { ["main.lua"] = "return 25\n" })
+depoKur("1.3.22", { ["main.lua"] = "return 25\n" })
 GITHUB[REF] = 404
-fm:guncellemeKur("1.3.21")
+fm:guncellemeKur("1.3.22")
 kontrol(oku(DIZ .. "/main.lua") == "return 25\n", "commit bulunamayınca dal adresleriyle kuruldu")
 fm.settings:delSetting("guncelleme_kurulan")
 
 -- haftalık sessiz denetim
-depoKur("1.3.21", { ["main.lua"] = "return 3\n" })
+depoKur("1.3.22", { ["main.lua"] = "return 3\n" })
 fm.settings:saveSetting("guncelleme_son_denetim", os.time() - 2 * 24 * 3600)
 fm:onNetworkConnected(); calistir()
-kontrol(son("ConfirmBox") == gk or not son("ConfirmBox").text:find("1.3.21", 1, true), "iki gün önce denetlendiyse sormadı")
+kontrol(son("ConfirmBox") == gk or not son("ConfirmBox").text:find("1.3.22", 1, true), "iki gün önce denetlendiyse sormadı")
 fm.settings:saveSetting("guncelleme_son_denetim", os.time() - 8 * 24 * 3600)
 fm:onNetworkConnected(); fm2:onNetworkConnected(); calistir()
 local sorular = 0
-for _, w in ipairs(gosterilen) do if w._tur == "ConfirmBox" and w.text:find("1.3.21", 1, true) then sorular = sorular + 1 end end
+for _, w in ipairs(gosterilen) do if w._tur == "ConfirmBox" and w.text:find("1.3.22", 1, true) then sorular = sorular + 1 end end
 kontrol(sorular == 1, "bir hafta geçince bir kez sordu (iki örnek açıkken bile)")
 kontrol(son("ConfirmBox").cancel_text == "Sonra", "sormadan kurmuyor")
 fm.settings:saveSetting("guncelleme_son_denetim", os.time() - 8 * 24 * 3600)
@@ -1443,7 +1450,7 @@ local ob = son("ButtonDialog")
 kontrol(ob and ob.title:find("otomatik eşleştirildi", 1, true) and ob.title:find("Kaos Lordu", 1, true)
   and ob.title:find("Yanlış olabilir", 1, true), "açılışta otomatik eşleşme hatırlatıldı")
 kontrol(durum["9517"] == nil, "doğrulanmadan Okuyorum gönderilmedi")
-local menu_metni = op:menuOgeleri()[2].text_func()
+local menu_metni = derinBul(op:menuOgeleri(), function(o) return o.text_func and o.text_func():find("^Kitap: ") end).text_func()
 kontrol(menu_metni:find("otomatik, onaylanmadı", 1, true) ~= nil, "menüde de görünüyor: " .. menu_metni)
 oui.highlight._dugme.fn({ selected_text = { text = "Deneme.", pos0 = "/body/DocFragment[2]/body/p[1]/text().0" }, onClose = function() end }).callback()
 kontrol(son("ButtonDialog").title:find("otomatik eşleşme, onaylanmadı", 1, true) ~= nil, "alıntı penceresinde uyarı")
@@ -1565,8 +1572,7 @@ kontrol(bm and bm.text:find("iş sıraya alındı. Arka planda", 1, true), "arka
 kontrol(istekSay("kitaplar/kitapKutuphanemeEkle") == once_ek, "hemen gönderilmedi")
 local ORT = Plugin.ORTAK
 local function tik() local f = table.remove(zamanlanan, 1); if f then f() end end
-local bekleyen_oge
-for _, o in ipairs(fm:menuOgeleri()) do if o.text_func and o.text_func():find("^Bekleyen gönderiler") then bekleyen_oge = o end end
+local bekleyen_oge = derinBul(fm:menuOgeleri(), function(o) return o.text_func and o.text_func():find("^Bekleyen gönderiler") end)
 kontrol(bekleyen_oge.text_func():find("arka planda gönderiliyor", 1, true), "menüde arka planda gönderildiği görünüyor")
 tik(); tik(); tik()
 kontrol(istekSay("kitaplar/kitapKutuphanemeEkle") - once_ek == 3, "her adımda tek iş gönderildi")
@@ -1612,10 +1618,8 @@ end
 do
 print("33) Okuyacaklarıma ekle (dosya tarayıcısından bağımsız)")
 kontrol(eylemler.binkitap_okuyacaklara_ekle ~= nil, "hareket eylemi kaydedildi")
-local oe
-for _, o in ipairs(fm:menuOgeleri()) do if o.text == "Okuyacaklarıma ekle" then oe = o end end
-local poe
-for _, o in ipairs(p:menuOgeleri()) do if o.text == "Okuyacaklarıma ekle" then poe = o end end
+local oe = derinBul(fm:menuOgeleri(), function(o) return o.text == "Okuyacaklarıma ekle" end)
+local poe = derinBul(p:menuOgeleri(), function(o) return o.text == "Okuyacaklarıma ekle" end)
 kontrol(oe and poe, "menüde hem dosya tarayıcısında hem okurken var")
 oe.callback()
 local sd = son("ButtonDialog")
@@ -1790,7 +1794,7 @@ kontrol(d1.buttons[1][1].text == "Hepsini herkese açık" and d1.buttons[1][2].t
 d1._kapandi = true
 gp.settings:saveSetting("alinti_gizli", true)
 local ayar_var = false
-for _, o in ipairs(gp:ayarlarMenusu()) do if o.text == "Alıntıları varsayılan olarak gizli paylaş" and o.checked_func() then ayar_var = true end end
+if derinBul(gp:ayarlarMenusu(), function(o) return o.text == "Alıntıları varsayılan olarak gizli paylaş" and o.checked_func() end) then ayar_var = true end
 kontrol(ayar_var, "ayarlarda varsayılan gizli seçeneği")
 gp:topluGonder()
 local d2 = son("ButtonDialog")
@@ -1824,8 +1828,8 @@ ag_acik = false; A:okumaDurumu("24319"); ag_acik = true
 local metin = p:hataGunluguMetni()
 kontrol(metin:find("Durum sorgusu · bağlantı", 1, true) and metin:find("(2 kez)", 1, true)
   and metin:find("Durum sorgusu", 1, true) < metin:find("İleti", 1, true), "metin yeniden eskiye, türüyle: " .. metin:gsub("\n", " / "))
-kontrol(p:ayarlarMenusu()[1].text_func() == "Mod: Normal (kendi ayarların)", "ayarların başında mod seçimi")
-local hm = p:ayarlarMenusu()[2]
+kontrol(p:ayarlarMenusu()[1].sub_item_table[1].text_func() == "Mod: Normal (kendi ayarların)", "ayarların başında mod seçimi")
+local hm = derinBul(p:ayarlarMenusu(), function(o) return o.text_func and o.text_func():find("^Hata günlüğü") end)
 kontrol(hm.text_func() == "Hata günlüğü (2)", "ayarlarda sayaç: " .. hm.text_func())
 hm.sub_item_table[1].callback()
 kontrol(son("TextViewer").text == metin, "günlük gösterildi")
@@ -1966,7 +1970,7 @@ n = #gosterilen
 fm:yenilikKontrol(); p:yenilikKontrol(); calistir()
 kontrol(#gosterilen == n, "bir daha gösterilmedi")
 local oge
-for _, o in ipairs(fm:ayarlarMenusu()) do if o.text == "Bu sürümde neler var" then oge = o end end
+oge = derinBul(fm:ayarlarMenusu(), function(o) return o.text == "Bu sürümde neler var" end)
 oge.callback()
 tv = son("TextViewer")
 kontrol(tv.text:find("^Sürüm " .. Plugin.SURUM:gsub("%.", "%%.")) and not tv.text:find("Sürüm 0.2.9", 1, true), "menüden yalnızca bu sürüm")
@@ -2051,27 +2055,38 @@ local md_metin = {}
 for _, satir in ipairs(md.buttons) do for _, b in ipairs(satir) do md_metin[#md_metin + 1] = b.text end end
 local md_hepsi = table.concat(md_metin, " | ")
 kontrol(md.title == "1000Kitap · tüm özellikler" and not md_hepsi:find("1000Kitap ekranı", 1, true)
-  and md_hepsi:find("Ayarlar ›", 1, true) and md_hepsi:find("Kitap listeleri ›", 1, true) and md_hepsi:find("Ne okusam?", 1, true),
+  and md_hepsi:find("Ayarlar ›", 1, true) and md_hepsi:find("Keşif ›", 1, true) and md_hepsi:find("Kütüphane ›", 1, true),
   "tüm özellikler listelendi: " .. md_hepsi:sub(1, 160))
+do
 local ayar_b
 for _, satir in ipairs(md.buttons) do for _, b in ipairs(satir) do if b.text == "Ayarlar ›" then ayar_b = b end end end
 ayar_b.callback()
 local ad = son("ButtonDialog")
-local toggle, geri_b
-for _, satir in ipairs(ad.buttons) do for _, b in ipairs(satir) do
-  if b.text:find("Uykuya geçerken bekleyenleri gönder", 1, true) then toggle = b end
+-- Ayarlar artık gruplu: "Uyku ›" alt listesine girip toggle'ları orada sınıyoruz
+local uyku_b
+for _, satir in ipairs(ad.buttons) do for _, b in ipairs(satir) do if b.text == "Uyku ›" then uyku_b = b end end end
+kontrol(uyku_b ~= nil, "ayarlarda Uyku grubu var")
+uyku_b.callback()
+local ud = son("ButtonDialog")
+local guc_b, geri_b
+for _, satir in ipairs(ud.buttons) do for _, b in ipairs(satir) do
+  if b.text:find("Güç düğmesiyle elle uyku", 1, true) then guc_b = b end
   if b.text == "‹ Geri" then geri_b = b end
 end end
-kontrol(toggle and toggle.text:sub(1, 4) == "☑ " and geri_b ~= nil, "ayarlarda açık/kapalı işareti ve Geri: " .. tostring(toggle and toggle.text))
-toggle.callback(); calistir()
-local ad2 = son("ButtonDialog")
-local toggle2
-for _, satir in ipairs(ad2.buttons) do for _, b in ipairs(satir) do if b.text:find("Uykuya geçerken", 1, true) then toggle2 = b end end end
-kontrol(fm.settings:readSetting("uykuda_gonder") == false and toggle2 and toggle2.text:sub(1, 4) == "☐ ", "değiştirince liste yeniden açıldı, yeni durumla")
-toggle2.callback(); calistir()
-kontrol(fm.settings:nilOrTrue("uykuda_gonder"), "geri açıldı")
+kontrol(ud.title == "Uyku" and guc_b and guc_b.text:sub(1, 4) == "☑ " and geri_b ~= nil, "uyku grubunda açık işareti ve Geri: " .. tostring(guc_b and guc_b.text))
+guc_b.callback(); calistir()
+local ud2 = son("ButtonDialog")
+local guc_b2
+for _, satir in ipairs(ud2.buttons) do for _, b in ipairs(satir) do if b.text:find("Güç düğmesiyle elle uyku", 1, true) then guc_b2 = b end end end
+kontrol(fm.settings:readSetting("uyku_guc") == false and guc_b2 and guc_b2.text:sub(1, 4) == "☐ ", "değiştirince liste yeniden açıldı, yeni durumla")
+guc_b2.callback(); calistir()
+kontrol(fm:uykuAyarAcik("guc"), "geri açıldı")
+-- Geri: Uyku → Ayarlar → tüm özellikler
+for _, satir in ipairs(son("ButtonDialog").buttons) do for _, b in ipairs(satir) do if b.text == "‹ Geri" then b.callback() end end end
+kontrol(son("ButtonDialog").title == "Ayarlar", "Uyku'dan Ayarlar'a dönüldü")
 for _, satir in ipairs(son("ButtonDialog").buttons) do for _, b in ipairs(satir) do if b.text == "‹ Geri" then b.callback() end end end
 kontrol(son("ButtonDialog").title == "1000Kitap · tüm özellikler", "Geri ile üst listeye dönüldü")
+end
 -- Hedefe dokununca hedef menüsü
 local hedef_t
 local function tiklanirBul(w, gorulen)
@@ -2325,9 +2340,7 @@ p.settings:delSetting("ilerleme_modu")
 p:ilerlemeSor()
 kontrol(#gosterilen == n, "bir daha sorulmadı")
 p.settings:saveSetting("ilerleme_modu", "kapaninca")
-local menu_metin = {}
-for _, o in ipairs(p:menuOgeleri()) do menu_metin[#menu_metin + 1] = o.text or "" end
-kontrol(table.concat(menu_metin, "|"):find("Sayfamı şimdi gönder", 1, true), "okuyucu menüsünde")
+kontrol(derinBul(p:menuOgeleri(), function(o) return o.text == "Sayfamı şimdi gönder" end) ~= nil, "okuyucu menüsünde")
 end
 
 -- Ayrı fonksiyon: ana bölümün 200 yerel değişken sınırına takılmasın
@@ -3142,7 +3155,7 @@ local mm = fm:modMenusu()
 mm.sub_item_table[2].callback()
 kontrol(fm:hizModu() and p:hizModu() and mm.text_func() == "Mod: Hız modu", "hız modu açıldı (tüm örneklerde)")
 kontrol(son("InfoMessage").text:find("Hız modu açık", 1, true) and son("InfoMessage").text:find("Bekleyen gönderiler", 1, true), "ne değiştiği ve nasıl gönderileceği söylendi")
-kontrol(fm.settings:readSetting("ilerleme_modu") == "yuzde10" and fm:ilerlemeModu() == "kapaninca", "ayar değişmedi; %10 yerine kapanışta")
+kontrol(fm.settings:readSetting("ilerleme_modu") == "yuzde10" and fm:ilerlemeKapaninca(), "ayar değişmedi; %10 yerine kapanışta")
 kontrol(mm.sub_item_table[2].checked_func() and not mm.sub_item_table[1].checked_func(), "menüde işaretli")
 -- Otomatik gönderim yok, sıra bekler
 local once_ist = #istekler
@@ -3169,7 +3182,7 @@ p:sirayiGonder(40)
 kontrol(son("InfoMessage").text:find("Hız modu açık", 1, true), "toplu işte elle gönderim söylendi")
 -- Hareketle kapat: Normal mod, ayarlar olduğu gibi
 p:onBinKitapHizModu(); calistir()
-kontrol(not fm:hizModu() and fm:ilerlemeModu() == "yuzde10", "hareketle normal moda döndü, %10 ayarı geri geldi")
+kontrol(not fm:hizModu() and fm:ilerlemeKipleri().yuzde10 and not fm:ilerlemeKapaninca(), "hareketle normal moda döndü, %10 ayarı geri geldi")
 kontrol(son("InfoMessage") and son("InfoMessage").text:find("Normal mod", 1, true), "normal mod bildirildi")
 p:onBinKitapHizModu()
 kontrol(fm:hizModu(), "hareketle yeniden açıldı")
@@ -3190,13 +3203,13 @@ p.settings:delSetting("hayalet_modu"); p.settings:delSetting("hayalet_bitti")
 p:siraya({ tur = "ilerleme", kitap_id = k.id, kitap_adi = k.adi, yuzde = 0.5, basili_sayfa = k.basili_sayfa })
 p:siraya({ tur = "puan", kitap_id = k.id, kitap_adi = k.adi, puan = 7 })
 local ho
-for _, o in ipairs(p:menuOgeleri()) do if o.text == "Bu kitap için hayalet modu" then ho = o end end
+ho = derinBul(p:menuOgeleri(), function(o) return o.text == "Bu kitap için hayalet modu" end)
 kontrol(ho and ho.enabled_func() and not ho.checked_func(), "okurken menüde bu kitap için hayalet modu")
 ho.callback()
 kontrol(ho.checked_func() and p:hayaletKitap(id) and not p:hayaletGenel(), "bu kitap için açıldı")
 kontrol(#p:kuyruk() == 1 and p:kuyruk()[1].tur == "puan", "kendiliğinden iş sıradan çıktı, elle puan kaldı")
 kontrol(son("InfoMessage").text:find("hayalet modu açık", 1, true) and son("InfoMessage").text:find("1 kendiliğinden iş silindi", 1, true), "bildirildi")
-kontrol(p:menuOgeleri()[2].text_func():find(" · hayalet", 1, true), "kitap satırında hayalet yazıyor")
+kontrol(derinBul(p:menuOgeleri(), function(o) return o.text_func and o.text_func():find("^Kitap: ") end).text_func():find(" · hayalet", 1, true), "kitap satırında hayalet yazıyor")
 -- Kendiliğinden olanlar sıraya girmez
 p:otomatikDurum(k, 1)
 p:ilerlemeSirala(k)
@@ -3332,12 +3345,8 @@ local alinan55, atlanan55 = p:silinenHepsiniSiraya()
 kontrol(alinan55 == 100 and atlanan55 == 0 and #p:kuyruk() == 100 and p:kuyruk()[1].kitap_adi == "Kitap 6" and #p:silinenGonderiler() == 0, "hepsi sıraya alındı, eski sırası korundu")
 p.settings:saveSetting("kuyruk", {})
 p.settings:saveSetting("silinen_gonderiler", {})
-local yon55, arsivM55
-for _i, o in ipairs(p:menuOgeleri()) do
-  local t = o.text_func and o.text_func() or o.text or ""
-  if t:find("Bekleyenleri yönet", 1, true) then yon55 = o end
-  if t:find("Silinen gönderiler", 1, true) then arsivM55 = o end
-end
+local yon55 = derinBul(p:menuOgeleri(), function(o) return (o.text_func and o.text_func() or o.text or ""):find("Bekleyenleri yönet", 1, true) end)
+local arsivM55 = derinBul(p:menuOgeleri(), function(o) return (o.text_func and o.text_func() or o.text or ""):find("Silinen gönderiler", 1, true) end)
 kontrol(yon55 and arsivM55, "iki menü öğesi var")
 p:siraya({ tur = "puan", kitap_id = "9517", kitap_adi = "Kaos Lordu", puan = 4 })
 local liste55 = yon55.sub_item_table_func()
@@ -3798,10 +3807,132 @@ kontrol(p:topluHizli() and not p:performansModu(), "hız modu toplu hız ayarın
 p.settings:delSetting("hiz_modu")
 menu64.callback()
 kontrol(not p:topluHizli() and p:topluBekleme(1.5, 0.2) == 1.5, "tekrar tıklayınca yavaşa döner")
-local ustte = false
-for _i, o in ipairs(p:ayarlarMenusu()) do if o.text == "Toplu çekme hızlı" then ustte = true end end
-kontrol(ustte, "ayarlar menüsünde ayrı bir giriş var")
+kontrol(derinBul(p:ayarlarMenusu(), function(o) return o.text == "Toplu çekme hızlı" end) ~= nil, "ayarlar menüsünde ayrı bir giriş var")
 kontrol(type(menu64.help_text) == "string" and menu64.help_text ~= "", "yardım metni var")
+end)()
+
+;(function()
+print("65) İlerleme kipleri, uyku tetikleyicileri, menü yardımcıları, alıntı arama")
+local ORT = Plugin.ORTAK
+local onceki_ilerleme = p.settings:readSetting("ilerleme_modu")
+-- Ayrıştırma ve kaydetme (eski değerler de okunur)
+p.settings:saveSetting("ilerleme_modu", "kapali")
+local k65 = p:ilerlemeKipleri()
+kontrol(not k65.kapaninca and not k65.yuzde10 and k65.sayfa == nil, "kapalı: hiçbir kip yok")
+p.settings:saveSetting("ilerleme_modu", "kapaninca")
+k65 = p:ilerlemeKipleri()
+kontrol(k65.kapaninca and not k65.yuzde10, "eski değer kapaninca okunuyor")
+p.settings:saveSetting("ilerleme_modu", "sayfa=20,yuzde10")
+k65 = p:ilerlemeKipleri()
+kontrol(k65.yuzde10 and not k65.kapaninca and k65.sayfa == 20, "birleşik değer: %10 ve her 20 sayfa")
+p:ilerlemeKipleriKaydet({ kapaninca = true, yuzde10 = false, sayfa = 5 })
+kontrol(p.settings:readSetting("ilerleme_modu") == "kapaninca,sayfa=5", "kaydedilen: " .. tostring(p.settings:readSetting("ilerleme_modu")))
+p:ilerlemeKipleriKaydet({})
+kontrol(p.settings:readSetting("ilerleme_modu") == "kapali", "boş seçim 'kapali' olarak yazılır")
+
+-- Menü: "Hepsini seç" üç kipi açar, "Her N sayfada bir" kendi kipini kapatır
+local km65 = p:ilerlemeMenusu()
+derinBul(km65, function(o) return o.text == "Hepsini seç" end).callback(nil)
+k65 = p:ilerlemeKipleri()
+kontrol(k65.kapaninca and k65.yuzde10 and k65.sayfa == 20, "Hepsini seç: üç kip açık, sayfa varsayılanı 20")
+local sayfa_oge = derinBul(km65, function(o) return o.text_func and o.text_func():find("sayfada bir", 1, true) end)
+kontrol(sayfa_oge.checked_func() and sayfa_oge.text_func() == "Her 20 sayfada bir", "sayfa kipi işaretli: " .. sayfa_oge.text_func())
+sayfa_oge.callback(nil)
+k65 = p:ilerlemeKipleri()
+kontrol(k65.sayfa == nil and k65.kapaninca and k65.yuzde10, "sayfa kipi kapandı, diğer ikisi kaldı")
+derinBul(km65, function(o) return o.text == "Gönderme" end).callback(nil)
+kontrol(p.settings:readSetting("ilerleme_modu") == "kapali", "Gönderme: hiçbir kip kalmaz")
+
+-- Sayfa kipi: ilk sayfa referans olur, sonra her 5 sayfada bir gönderilir
+p.settings:saveSetting("ilerleme_modu", "sayfa=5")
+p.settings:delSetting("hiz_modu")
+local esl65 = fm.settings:readSetting("eslesmeler") or {}
+esl65["/kobo/Sayfa65.epub"] = { id = "65001", adi = "Sayfa Kipi", basili_sayfa = 100 }
+fm.settings:saveSetting("eslesmeler", esl65)
+durum["65001"] = nil
+local ui65 = yeniOkuyucu("/kobo/Sayfa65.epub", { title = "Sayfa Kipi", authors = "" }, 100)
+local pl65 = Plugin:new{ ui = ui65 }
+pl65:onReaderReady(); calistir()
+local function ilerle65(n)
+  for _i = 1, n do ui65.sayfa = ui65.sayfa + 1; pl65:onPageUpdate(ui65.sayfa) end
+  ORT.son_etkilesim = nil
+  calistir()
+end
+pl65:onPageUpdate(1)
+ilerle65(3)
+kontrol(sayfa2["65001"] == nil, "5 sayfadan az okununca gönderilmedi")
+ilerle65(2)
+kontrol(sayfa2["65001"] ~= nil and pl65:kitapBilgisi().son_ilerleme_sayfa == 6, "6. sayfada gönderildi (referans 1)")
+local gonderilen65 = sayfa2["65001"]
+ilerle65(3)
+kontrol(sayfa2["65001"] == gonderilen65, "sonraki 3 sayfada tekrar gönderilmedi")
+ilerle65(2)
+kontrol(pl65:kitapBilgisi().son_ilerleme_sayfa == 11, "11. sayfada yeniden gönderildi")
+
+-- Hız modunda sayfa kipi de beklemez, kapanışa döner
+pl65.settings:makeTrue("hiz_modu")
+ilerle65(10)
+kontrol(pl65:kitapBilgisi().son_ilerleme_sayfa == 11, "hız modunda sayfa kipi göndermedi")
+kontrol(pl65:ilerlemeKapaninca() and not pl65:ilerlemeKipleri().yuzde10, "hız modunda sayfa kipi kapanışa döner")
+pl65.settings:delSetting("hiz_modu")
+
+-- Uyku tetikleyicileri: güç düğmesi, zaman aşımı, eklenti menüsü ayrı ayrı
+local function uyku_sil()
+  for _i, a in ipairs({ "uyku_guc", "uyku_otomatik", "uyku_menu", "uykuda_gonder" }) do p.settings:delSetting(a) end
+end
+uyku_sil()
+kontrol(p:uykuTetikAcik("guc_otomatik") and p:uykuTetikAcik("menu"), "varsayılan: tetikleyiciler açık (eski davranış)")
+p.settings:saveSetting("uykuda_gonder", false)
+kontrol(not p:uykuTetikAcik("guc_otomatik") and not p:uykuTetikAcik("menu"), "eski kapalı ayar üç tetikleyiciyi de kapatır")
+p.settings:saveSetting("uyku_otomatik", true)
+kontrol(p:uykuTetikAcik("guc_otomatik") and not p:uykuAyarAcik("guc"), "zaman aşımı açıkken güç ayrı kapalı, yine de gönderir")
+p.settings:saveSetting("uyku_otomatik", false)
+p.settings:saveSetting("uyku_guc", true)
+kontrol(p:uykuTetikAcik("guc_otomatik") and not p:uykuTetikAcik("menu"), "güç açık, menü kapalı: menü uykusu göndermez")
+p.settings:saveSetting("uyku_guc", false)
+p.settings:saveSetting("uyku_menu", true)
+kontrol(p:uykuTetikAcik("menu") and not p:uykuTetikAcik("guc_otomatik"), "menü tetikleyicisi güçten bağımsız")
+p.settings:saveSetting("kuyruk", {})
+p:siraya({ tur = "puan", kitap_id = "65099", kitap_adi = "Uyku65", puan = 3 })
+p.settings:saveSetting("uyku_menu", false)
+kontrol(p:uykuOncesiGonder("guc_otomatik") == 0 and #p:kuyruk() == 1, "tetikleyiciler kapalıyken uykudan önce göndermez")
+p.settings:saveSetting("kuyruk", {})
+uyku_sil()
+
+-- Menü yardımcıları: açık tutma ve gruplama
+local cb65 = function() end
+local liste65 = {
+  { text = "a", callback = cb65 },
+  { text = "b", sub_item_table = { { text = "c", callback = cb65, keep_menu_open = false } } },
+  { text = "d", sub_item_table_func = function() return { { text = "e", callback = cb65 } } end },
+}
+Plugin.acikTut(liste65)
+kontrol(liste65[1].keep_menu_open == true and liste65[2].sub_item_table[1].keep_menu_open == false,
+  "acikTut: callback'li öğe açık kalır, açıkça kapalı olan değişmez")
+kontrol(liste65[3].sub_item_table_func()[1].keep_menu_open == true, "acikTut: alt liste fonksiyonunun sonucu da açık")
+local og65 = { { text = "A" }, { text = "B" }, { text = "C" }, { text = "D" } }
+Plugin.grupla(og65, 1, "Grup")
+kontrol(#og65 == 2 and og65[1].text == "A" and og65[2].text == "Grup" and #og65[2].sub_item_table == 3
+  and og65[2].sub_item_table[1].text == "B", "grupla: ikinci öğeden sonrası tek alt menüde")
+
+-- Alıntılarda arama: kapsam menüsü ve sonuç süzgeci
+local am65 = p:alintiAramaMenusu()
+kontrol(#am65 == 2 and am65[1].text == "Tüm alıntılarımda ara" and am65[2].text == "Bu kitabın alıntılarında ara",
+  "alıntı arama: tüm alıntılar ve bu kitap kapsamları")
+p:alintiSonuclari("sevgi", {
+  { soz = "Sevgi her şeyi yener", zaman = 1 },
+  { soz = "Bambaşka bir cümle", zaman = 3 },
+  { soz = "SEVGİ dolu bir gün", zaman = 2 },
+})
+local sm65 = son("Menu")
+kontrol(sm65.item_table and #sm65.item_table == 2 and sm65.item_table[1].soz == "SEVGİ dolu bir gün",
+  "alıntı arama: büyük/küçük harf duyarsız, en yeni üstte")
+p:alintiSonuclari("yok", { { soz = "Başka bir şey", zaman = 1 } })
+kontrol(son("InfoMessage").text:find("için alıntı yok", 1, true) ~= nil, "eşleşme yoksa bilgi mesajı")
+
+-- Ayarları eski haline getir
+if onceki_ilerleme ~= nil then p.settings:saveSetting("ilerleme_modu", onceki_ilerleme) else p.settings:delSetting("ilerleme_modu") end
+p.settings:delSetting("hiz_modu")
 end)()
 
 print(("\n%d hata"):format(hatalar))

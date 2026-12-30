@@ -3,6 +3,16 @@
 -- indirip boş bir ortamda okur, bu yüzden burada kod çalıştırılmaz.
 return {
     {
+        surum = "1.3.20",
+        maddeler = {
+            "Menü gruplandı: Bu kitap, Kütüphane, Keşif, Alıntılar ve Gönderim başlıkları altında toplandı. Ayarlar da Mod ve bağlantı, Okuma, Gönderim, Alıntılar, Kitaplık ve Uyku başlıklarına ayrıldı.",
+            "Çoğu ekranda bir şeye dokununca menü artık tamamen kapanmaz; açık kalır ve işaretler hemen güncellenir. Kapatmak için menü dışına dokun ya da Kapat'ı kullan.",
+            "Alıntılarımda ara: profilindeki bütün alıntılarında ya da açık kitabın alıntılarında kelime arar. Çekilen liste 10 dakika saklanır; bu sürede tekrar aramak beklemez.",
+            "Okuma ilerlemesi birden çok seçilebilir: kitabı kapatınca / uykuya geçince, her %10'da bir, ve her N sayfada bir (N'i sen seçersin). \"Hepsini seç\" üçünü birden açar; \"Gönderme\" hepsini kapatır.",
+            "Uyku ayarları ayrıldı: Güç düğmesiyle elle uyku, Otomatik uyku (zaman aşımı) ve Eklentinin uyku düğmesiyle uyuyunca ayrı ayrı açılıp kapanır. \"Gönder ve uyku moduna geç\" bekleyenleri gönderip cihazı uyutur. Eklenti güç düğmesi ile zaman aşımını birbirinden ayıramaz; ikisinden biri açıksa iki uykuda da gönderir.",
+        },
+    },
+    {
         surum = "1.3.19",
         maddeler = {
             "Toplu çekme hızı (Ayarlar → Toplu çekme hızlı): kütüphane sayfaları çekilirken ve kitap eşleştirilirken işlemler arası bekleme kısalır. Mod ayarlarından ayrıdır. Kapalıyken (varsayılan) eskisi gibi, aralar açık kalır.",

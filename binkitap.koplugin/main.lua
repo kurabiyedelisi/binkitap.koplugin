@@ -1522,11 +1522,126 @@ function BinKitap:topluHizliOgesi()
     }
 end
 
---- Gerçekte uygulanan ilerleme modu: hız modunda "her %10" yerine "kapatınca".
-function BinKitap:ilerlemeModu()
+--- Okuma ilerlemesi gönderim kipleri: kapatınca, her %10 ve her N sayfa. Birkaçı birlikte açık olabilir.
+-- Ayar metni "kapali" ya da virgülle ayrılmış kipler (kapaninca, yuzde10, sayfa=N). Eski tek değerler de okunur.
+function BinKitap:ilerlemeKipleri()
+    local k = { kapaninca = false, yuzde10 = false, sayfa = nil }
     local m = self.settings:readSetting("ilerleme_modu")
-    if m == "yuzde10" and self:hizModu() then return "kapaninca" end
-    return m
+    if type(m) ~= "string" then return k end
+    for parca in m:gmatch("[^,]+") do
+        local n = parca:match("^sayfa=(%d+)$")
+        if parca == "kapaninca" then k.kapaninca = true
+        elseif parca == "yuzde10" then k.yuzde10 = true
+        elseif n then k.sayfa = tonumber(n)
+        end
+    end
+    return k
+end
+
+function BinKitap:ilerlemeKipleriKaydet(k)
+    local p = {}
+    if k.kapaninca then p[#p + 1] = "kapaninca" end
+    if k.yuzde10 then p[#p + 1] = "yuzde10" end
+    if k.sayfa then p[#p + 1] = "sayfa=" .. k.sayfa end
+    self.settings:saveSetting("ilerleme_modu", #p > 0 and table.concat(p, ",") or "kapali")
+    self.settings:flush()
+end
+
+--- Kitap kapanınca ilerleme gönderilsin mi. Hız modunda yüzde ve sayfa kipleri beklemez, kapanışa döner.
+function BinKitap:ilerlemeKapaninca()
+    local k = self:ilerlemeKipleri()
+    if k.kapaninca then return true end
+    return (self:hizModu() and (k.yuzde10 or k.sayfa ~= nil)) and true or false
+end
+
+function BinKitap:ilerlemeMenusu()
+    local function kip(anahtar, metin)
+        return {
+            text = metin, keep_menu_open = true,
+            checked_func = function() return self:ilerlemeKipleri()[anahtar] == true end,
+            callback = function(tm)
+                local k = self:ilerlemeKipleri()
+                k[anahtar] = not k[anahtar]
+                self:ilerlemeKipleriKaydet(k)
+                if tm then tm:updateItems() end
+            end,
+        }
+    end
+    return {
+        kip("kapaninca", _("Kitabı kapatınca / uykuya geçince")),
+        kip("yuzde10", _("Her %10'da bir")),
+        {
+            text_func = function()
+                local n = self:ilerlemeKipleri().sayfa
+                return n and T(_("Her %1 sayfada bir"), n) or _("Her N sayfada bir")
+            end,
+            keep_menu_open = true,
+            checked_func = function() return self:ilerlemeKipleri().sayfa ~= nil end,
+            callback = function(tm)
+                local k = self:ilerlemeKipleri()
+                if k.sayfa then
+                    k.sayfa = nil
+                    self:ilerlemeKipleriKaydet(k)
+                    if tm then tm:updateItems() end
+                else
+                    self:sayfaAraligiSor(tm)
+                end
+            end,
+        },
+        {
+            text = _("Sayfa aralığını değiştir"),
+            keep_menu_open = true,
+            enabled_func = function() return self:ilerlemeKipleri().sayfa ~= nil end,
+            callback = function(tm) self:sayfaAraligiSor(tm) end,
+        },
+        {
+            text = _("Hepsini seç"),
+            keep_menu_open = true,
+            separator = true,
+            callback = function(tm)
+                local k = self:ilerlemeKipleri()
+                self:ilerlemeKipleriKaydet({ kapaninca = true, yuzde10 = true, sayfa = k.sayfa or 20 })
+                if tm then tm:updateItems() end
+            end,
+        },
+        {
+            text = _("Gönderme"),
+            keep_menu_open = true,
+            help_text = _("Hiçbir ilerleme kendiliğinden gönderilmez."),
+            callback = function(tm)
+                self:ilerlemeKipleriKaydet({})
+                if tm then tm:updateItems() end
+            end,
+        },
+    }
+end
+
+--- Her kaç sayfada bir ilerleme gönderileceğini sorar.
+function BinKitap:sayfaAraligiSor(tm)
+    local k = self:ilerlemeKipleri()
+    local dialog
+    dialog = InputDialog:new{
+        title = _("Kaç sayfada bir gönderilsin?"),
+        input = tostring(k.sayfa or 20),
+        input_type = "number",
+        buttons = {{
+            { text = _("Vazgeç"), id = "close", callback = function() UIManager:close(dialog) end },
+            {
+                text = _("Tamam"), is_enter_default = true,
+                callback = function()
+                    local n = math.floor(tonumber(dialog:getInputText()) or 0)
+                    UIManager:close(dialog)
+                    if n < 1 or n > 1000 then return self:bildir(_("1 ile 1000 arasında bir sayı yaz.")) end
+                    local g = self:ilerlemeKipleri()
+                    g.sayfa = n
+                    self:ilerlemeKipleriKaydet(g)
+                    if tm then tm:updateItems() end
+                end,
+            },
+        }},
+    }
+    UIManager:show(dialog)
+    dialog:onShowKeyboard()
 end
 
 function BinKitap:hizModuAyarla(acik)
@@ -1971,7 +2086,7 @@ function BinKitap:araVer()
     self:okumaSayisiniKaydet()
     local kitap = self:kitapBilgisi()
     local seans_gitti = self:seansBitir()
-    if kitap and not seans_gitti and self:ilerlemeModu() == "kapaninca" then
+    if kitap and not seans_gitti and self:ilerlemeKapaninca() then
         self:ilerlemeSirala(kitap)
     end
     self:koDurumuKontrol()
@@ -2540,11 +2655,25 @@ function BinKitap:yavasGonder()
     devam(2)
 end
 
+--- Uyku tetikleyicileri: güç düğmesi ("guc"), zaman aşımı ("otomatik") ve eklentinin uyku düğmesi ("menu").
+-- Ayarı hiç değiştirilmemişse eski "uykuda_gonder" ayarına bakılır.
+function BinKitap:uykuAyarAcik(anahtar)
+    local v = self.settings:readSetting("uyku_" .. anahtar)
+    if v == nil then return self.settings:nilOrTrue("uykuda_gonder") end
+    return v == true
+end
+
+--- Güç düğmesi ile zaman aşımı eklentiye aynı uyku olayıyla geldiği için ikisinden biri açıksa gönderilir.
+function BinKitap:uykuTetikAcik(tetik)
+    if tetik == "menu" then return self:uykuAyarAcik("menu") end
+    return self:uykuAyarAcik("guc") or self:uykuAyarAcik("otomatik")
+end
+
 --- Cihaz uykuya geçerken sıradaki birkaç işi hemen gönderir (en fazla 5 iş / 8 sn).
 -- Yalnızca başarılı olanlar sıradan çıkar; hata olursa durur, iş sırada kalır.
 local UYKU_EN_FAZLA, UYKU_SURESI = 5, 8
-function BinKitap:uykuOncesiGonder()
-    if self:hizModu() or not self.settings:nilOrTrue("uykuda_gonder") then return 0 end
+function BinKitap:uykuOncesiGonder(tetik)
+    if self:hizModu() or not self:uykuTetikAcik(tetik) then return 0 end
     if ORTAK.gonderiliyor or not Api:kimlikVar() or not NetworkMgr:isOnline() then return 0 end
     local k = self:kuyruk()
     if #k == 0 then return 0 end
@@ -2878,13 +3007,30 @@ function BinKitap:onPageUpdate(pageno)
     ORTAK.son_etkilesim = os.time()
     self:seansIlerle()
     self:okumaSay(pageno)
-    if self:ilerlemeModu() ~= "yuzde10" then return end
+    local k = self:ilerlemeKipleri()
+    if self:hizModu() or not (k.yuzde10 or k.sayfa) then return end
     local kitap = self:kitapBilgisi()
     local yuzde = self:mevcutYuzde()
     if not kitap or not yuzde then return end
-    local dilim = math.floor(yuzde * 10)
-    if dilim > (kitap.son_ilerleme_dilimi or 0) then
-        kitap.son_ilerleme_dilimi = dilim
+    local gonder = false
+    if k.yuzde10 then
+        local dilim = math.floor(yuzde * 10)
+        if dilim > (kitap.son_ilerleme_dilimi or 0) then
+            kitap.son_ilerleme_dilimi = dilim
+            gonder = true
+        end
+    end
+    if k.sayfa then
+        local son = kitap.son_ilerleme_sayfa
+        if not son then
+            kitap.son_ilerleme_sayfa = pageno
+            self:kitapKaydetAyar(kitap)
+        elseif math.abs(pageno - son) >= k.sayfa then
+            kitap.son_ilerleme_sayfa = pageno
+            gonder = true
+        end
+    end
+    if gonder then
         self:kitapKaydetAyar(kitap)
         self:ilerlemeSirala(kitap)
         self:arkaPlanGonder(false)
@@ -2907,10 +3053,13 @@ end
 
 function BinKitap:onSuspend()
     if self.ui.document then self:araVer() end
-    self:uykuOncesiGonder()
+    local elle = ORTAK.elle_uyku
+    ORTAK.elle_uyku = nil
+    self:uykuOncesiGonder(elle and "menu" or "guc_otomatik")
 end
 
 function BinKitap:onResume()
+    ORTAK.elle_uyku = nil
     if self.ui.document then self:seansBaslat() end
     if self.uykuMesajiGuncelle then self:uykuMesajiGuncelle() end
     -- Wi-Fi uyanınca açık kaldıysa bekleyenleri sürdür; kapalıysa onNetworkConnected halleder
@@ -2953,7 +3102,7 @@ function BinKitap:addToMainMenu(menu_items)
     menu_items.binkitap = {
         text = _("1000Kitap"),
         sorting_hint = "tools",
-        sub_item_table_func = function() return self:menuOgeleri() end,
+        sub_item_table_func = function() return BinKitap.acikTut(self:menuOgeleri()) end,
     }
     -- Kısayol: ana menü sekmesinde (☰) doğrudan 1000Kitap ekranı
     if self.ekranAc then
@@ -3089,7 +3238,7 @@ function BinKitap:yenidenOkumaMenusu()
 end
 
 function BinKitap:ayarlarMenusu()
-    local ogeler = {
+    local g_mod = {
         self:modMenusu(),
         self:hataGunluguMenusu(),
         { text = _("Hesap bilgileri"), keep_menu_open = true, callback = function() self:kimlikPenceresi() end },
@@ -3098,9 +3247,10 @@ function BinKitap:ayarlarMenusu()
             callback = function() NetworkMgr:runWhenOnline(function() self:baglantiTesti() end) end,
             separator = true,
         },
+    }
+    local g_okuma = {
         self:okuyorumZamaniMenusu(),
         self:yenidenOkumaMenusu(),
-        self:topluHizliOgesi(),
         {
             text = _("Kitap bitince bitiş ekranını göster"),
             checked_func = function() return self.settings:nilOrTrue("bitis_ekrani") end,
@@ -3131,17 +3281,18 @@ function BinKitap:ayarlarMenusu()
             callback = function() self.settings:flipTrue("onay_sor"); self.settings:flush() end,
             separator = true,
         },
+    }
+    local g_gonderim = {
         {
             text_func = function()
-                local m = self.settings:readSetting("ilerleme_modu") or "kapali"
-                local ad = (m == "kapaninca" and _("kitabı kapatınca")) or (m == "yuzde10" and _("her %10'da")) or _("kapalı")
-                return T(_("Okuma ilerlemesi: %1"), ad)
+                local k = self:ilerlemeKipleri()
+                local ad = {}
+                if k.kapaninca then ad[#ad + 1] = _("kapatınca") end
+                if k.yuzde10 then ad[#ad + 1] = _("her %10") end
+                if k.sayfa then ad[#ad + 1] = T(_("her %1 sayfa"), k.sayfa) end
+                return T(_("Okuma ilerlemesi: %1"), #ad > 0 and table.concat(ad, ", ") or _("kapalı"))
             end,
-            sub_item_table = self:secenekMenusu("ilerleme_modu", "kapali", {
-                { kod = "kapali", ad = _("Gönderme") },
-                { kod = "kapaninca", ad = _("Kitabı kapatınca / uykuya geçince") },
-                { kod = "yuzde10", ad = _("Her %10'da bir") },
-            }),
+            sub_item_table_func = function() return self:ilerlemeMenusu() end,
             help_text = _("Dikkat: 1000Kitap'ta \"Okuduğun sayfa sayısını güncellerken yeni bir gönderi paylaşılsın mı?\" ayarı açıksa her güncelleme herkese açık bir gönderi oluşturur. Önce o ayarı kapatmanı öneririm."),
         },
         {
@@ -3157,12 +3308,13 @@ function BinKitap:ayarlarMenusu()
             separator = true,
         },
         {
-            text = _("Eşleşen kitapları 1000Kitap kitaplığıma ekle"),
-            checked_func = function() return self.settings:isTrue("kitapliga_ekle") end,
-            callback = function() self.settings:flipTrue("kitapliga_ekle"); self.settings:flush() end,
-            help_text = _("Bir kitap 1000Kitap'la eşleştiğinde (kütüphane eşleştirmesi dahil) 1000Kitap'taki kitaplığına da eklenir. Eşleşmeyi değiştirirsen eklentinin eklediği eski baskı çıkarılır; önceden kitaplığında olan kitaplara dokunulmaz."),
-            separator = true,
+            text = _("İhtiyaç anında Wi-Fi"),
+            checked_func = function() return self.settings:isTrue("otomatik_wifi") end,
+            callback = function() self.settings:flipTrue("otomatik_wifi"); self.settings:flush() end,
+            help_text = _("Kitabı kapatınca sırada bekleyen bir şey varsa Wi-Fi'yi açar, gönderir ve kapatır."),
         },
+    }
+    local g_alinti = {
         {
             text = _("Alıntıları varsayılan olarak gizli paylaş"),
             checked_func = function() return self.settings:isTrue("alinti_gizli") end,
@@ -3181,11 +3333,15 @@ function BinKitap:ayarlarMenusu()
             end)(),
             separator = true,
         },
+    }
+    local g_kitaplik = {
+        self:topluHizliOgesi(),
         {
-            text = _("İhtiyaç anında Wi-Fi"),
-            checked_func = function() return self.settings:isTrue("otomatik_wifi") end,
-            callback = function() self.settings:flipTrue("otomatik_wifi"); self.settings:flush() end,
-            help_text = _("Kitabı kapatınca sırada bekleyen bir şey varsa Wi-Fi'yi açar, gönderir ve kapatır."),
+            text = _("Eşleşen kitapları 1000Kitap kitaplığıma ekle"),
+            checked_func = function() return self.settings:isTrue("kitapliga_ekle") end,
+            callback = function() self.settings:flipTrue("kitapliga_ekle"); self.settings:flush() end,
+            help_text = _("Bir kitap 1000Kitap'la eşleştiğinde (kütüphane eşleştirmesi dahil) 1000Kitap'taki kitaplığına da eklenir. Eşleşmeyi değiştirirsen eklentinin eklediği eski baskı çıkarılır; önceden kitaplığında olan kitaplara dokunulmaz."),
+            separator = true,
         },
         {
             text = _("Okuduklarımı aktarırken okuma tarihlerini de gönder"),
@@ -3193,16 +3349,64 @@ function BinKitap:ayarlarMenusu()
             callback = function() self.settings:flipNilOrTrue("aktar_tarihli"); self.settings:flush() end,
             help_text = _("Okuduklarımı aktar, kitapları KOReader'daki okuma tarihleriyle (istatistiklerden ilk ve son okuma; yoksa Bitti işaretlediğin gün) \"Okudum\" yapar. Kapalıysa bugünün tarihiyle kaydedilir ve hepsi bu yılın hedefine sayılır."),
         },
+    }
+    local g_uyku = {
         {
-            text = _("Uykuya geçerken bekleyenleri gönder"),
-            checked_func = function() return self.settings:nilOrTrue("uykuda_gonder") end,
-            callback = function() self.settings:flipNilOrTrue("uykuda_gonder"); self.settings:flush() end,
-            help_text = _("Cihaz uykuya geçerken Wi-Fi açıksa sıradaki birkaç işi (en fazla 5, 8 saniye) hemen gönderir. Kalanlar uyanınca ya da Wi-Fi bağlanınca sürer."),
+            text = _("Güç düğmesiyle elle uyku"),
+            keep_menu_open = true,
+            checked_func = function() return self:uykuAyarAcik("guc") end,
+            callback = function(tm)
+                self.settings:saveSetting("uyku_guc", not self:uykuAyarAcik("guc"))
+                self.settings:flush()
+                if tm then tm:updateItems() end
+            end,
+            help_text = _("Cihazı güç düğmesiyle uyutunca sıradaki birkaç işi (en fazla 5, 8 saniye) gönderir. Kalanlar uyanınca ya da Wi-Fi bağlanınca sürer."),
+        },
+        {
+            text = _("Otomatik uyku (zaman aşımı)"),
+            keep_menu_open = true,
+            checked_func = function() return self:uykuAyarAcik("otomatik") end,
+            callback = function(tm)
+                self.settings:saveSetting("uyku_otomatik", not self:uykuAyarAcik("otomatik"))
+                self.settings:flush()
+                if tm then tm:updateItems() end
+            end,
+            help_text = _("Cihaz boşta kalıp kendiliğinden uyuyunca gönderir. Eklenti bunu güç düğmesinden ayıramaz; ikisinden biri açıksa gönderir."),
+        },
+        {
+            text = _("Eklentinin uyku düğmesiyle uyuyunca"),
+            keep_menu_open = true,
+            checked_func = function() return self:uykuAyarAcik("menu") end,
+            callback = function(tm)
+                self.settings:saveSetting("uyku_menu", not self:uykuAyarAcik("menu"))
+                self.settings:flush()
+                if tm then tm:updateItems() end
+            end,
+            help_text = _("Aşağıdaki \"Gönder ve uyku moduna geç\" ile uyutunca gönderir; cihazın kendi uyku düğmesiyle göndermez."),
+        },
+        {
+            text = _("Gönder ve uyku moduna geç"),
+            callback = function()
+                ORTAK.elle_uyku = true
+                if UIManager.suspend then
+                    UIManager:suspend()
+                else
+                    ORTAK.elle_uyku = nil
+                    self:bildir(_("Bu cihazda uyku komutu kullanılamıyor."))
+                end
+            end,
+            help_text = _("Eklentinin uyku düğmesi açıksa bekleyen birkaç işi gönderir, sonra cihazı uyutur."),
         },
     }
-    if self.uykuMenuOgesi then
-        ogeler[#ogeler + 1] = self:uykuMenuOgesi()
-    end
+    if self.uykuMenuOgesi then g_uyku[#g_uyku + 1] = self:uykuMenuOgesi() end
+    local ogeler = {
+        { text = _("Mod ve bağlantı"), sub_item_table = g_mod },
+        { text = _("Okuma"), sub_item_table = g_okuma },
+        { text = _("Gönderim"), sub_item_table = g_gonderim },
+        { text = _("Alıntılar"), sub_item_table = g_alinti },
+        { text = _("Kitaplık"), sub_item_table = g_kitaplik },
+        { text = _("Uyku"), sub_item_table = g_uyku },
+    }
     if self.guncellemeMenuOgeleri then
         for _i, o in ipairs(self:guncellemeMenuOgeleri()) do ogeler[#ogeler + 1] = o end
     else
@@ -3430,6 +3634,34 @@ function BinKitap:silinenListesi()
     return liste
 end
 
+--- Eklenti menüsünde bir öğeye dokununca menü komple kapanmasın: işlem yapan öğeler menüyü açık bırakır.
+-- Alt menüler de (sonradan oluşanlar dahil) aynı kurala uyar.
+function BinKitap.acikTut(liste)
+    for _i, o in ipairs(liste) do
+        if o.callback and o.keep_menu_open == nil then o.keep_menu_open = true end
+        if type(o.sub_item_table) == "table" then BinKitap.acikTut(o.sub_item_table) end
+        if o.sub_item_table_func then
+            local f = o.sub_item_table_func
+            o.sub_item_table_func = function()
+                local t = f()
+                if type(t) == "table" then BinKitap.acikTut(t) end
+                return t
+            end
+        end
+    end
+    return liste
+end
+
+--- Ana menüde [bas+1 .. son] arasındaki öğeleri tek bir alt menüye toplar.
+function BinKitap.grupla(ogeler, bas, metin)
+    local son = #ogeler
+    if son <= bas then return end
+    local alt = {}
+    for i = bas + 1, son do alt[#alt + 1] = ogeler[i] end
+    for i = son, bas + 1, -1 do ogeler[i] = nil end
+    ogeler[#ogeler + 1] = { text = metin, sub_item_table = alt }
+end
+
 function BinKitap:menuOgeleri()
     local ogeler = {}
     if self.ekranAc then
@@ -3443,6 +3675,7 @@ function BinKitap:menuOgeleri()
             separator = true,
         }
     end
+    local g_bukitap = #ogeler
     if self.ui.document then
         ogeler[#ogeler + 1] = {
             text_func = function()
@@ -3499,6 +3732,8 @@ function BinKitap:menuOgeleri()
             }
         end
     end
+    BinKitap.grupla(ogeler, g_bukitap, _("Bu kitap"))
+    local g_kutup = #ogeler
     if self.okuyacaklaraEkle then
         ogeler[#ogeler + 1] = {
             text = _("Okuyacaklarıma ekle"),
@@ -3542,6 +3777,8 @@ function BinKitap:menuOgeleri()
             separator = true,
         }
     end
+    BinKitap.grupla(ogeler, g_kutup, _("Kütüphane"))
+    local g_kesif = #ogeler
     if self.neOkusam then
         ogeler[#ogeler + 1] = { text = _("Ne okusam?"), callback = function() self:neOkusam() end }
         if self.kesifListeleriMenusu then
@@ -3557,6 +3794,7 @@ function BinKitap:menuOgeleri()
         }
         ogeler[#ogeler + 1] = { text = _("Okuma hedefi"), sub_item_table_func = function() return self:hedefMenusu() end }
     end
+    BinKitap.grupla(ogeler, g_kesif, _("Keşif"))
     if self.iletiYaz then
         ogeler[#ogeler + 1] = {
             text_func = function()
@@ -3573,12 +3811,20 @@ function BinKitap:menuOgeleri()
             sub_item_table_func = function() return self:koboMenusu() end,
         }
     end
+    local g_alinti = #ogeler
+    ogeler[#ogeler + 1] = {
+        text = _("Alıntılarımda ara"),
+        enabled_func = function() return Api:kimlikVar() end,
+        sub_item_table_func = function() return self:alintiAramaMenusu() end,
+    }
     ogeler[#ogeler + 1] = {
         text = _("Yinelenen alıntıları temizle"),
         help_text = _("1000Kitap profilindeki Alıntılar bölümünü okur; aynı kitapta aynı metne sahip alıntılardan ilk gönderileni bırakıp sonrakileri, onaylarsan siler."),
         enabled_func = function() return Api:kimlikVar() end,
         callback = function() self:yinelenenAlintilar() end,
     }
+    BinKitap.grupla(ogeler, g_alinti, _("Alıntılar"))
+    local g_gonderim = #ogeler
     ogeler[#ogeler + 1] = self:bekleyenlerMenuOgesi()
     ogeler[#ogeler + 1] = {
         text_func = function() return T(_("Bekleyenleri yönet (%1)"), #self:kuyruk()) end,
@@ -3591,6 +3837,7 @@ function BinKitap:menuOgeleri()
         help_text = _("Sildiğin gönderiler burada durur. Dokunursan yeniden sıraya girer; basılı tutarsan kalıcı silinir."),
     }
     ogeler[#ogeler + 1] = self:yanlisKitapOgesi()
+    BinKitap.grupla(ogeler, g_gonderim, _("Gönderim"))
     ogeler[#ogeler + 1] = { text = _("Ayarlar"), sub_item_table_func = function() return self:ayarlarMenusu() end }
     return ogeler
 end
@@ -3598,6 +3845,7 @@ end
 -- Dosya tarayıcısı ve toplu işler, keşif özellikleri
 yukle("binkitap_toplu")(BinKitap)
 yukle("binkitap_kesif")(BinKitap)
+yukle("binkitap_alinti_ara")(BinKitap)
 yukle("binkitap_guncelle")(BinKitap)
 yukle("binkitap_ileti")(BinKitap)
 yukle("binkitap_aktar")(BinKitap)
