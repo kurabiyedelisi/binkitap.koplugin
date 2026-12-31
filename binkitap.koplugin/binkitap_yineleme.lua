@@ -138,23 +138,24 @@ return function(BinKitap)
     --- Profildeki alıntıları sayfa sayfa okur; bitince (liste) ya da (nil, hata) ile döner.
     function BinKitap:alintilariOku(kadi, bitti, baslik)
         local Y = BinKitap.YINELEME
-        local sayfa, alintilar, okunan, kutu = nil, {}, 0, nil
-        local function goster()
-            if kutu then UIManager:close(kutu) end
-            -- Kutu kendiliğinden kapanır; yanlışlıkla dokunulunca okuma durmaz.
-            kutu = InfoMessage:new{
-                text = T(_("%1\n\n%2 sayfa · %3 alıntı\n\nOkuma sürüyor; hiçbir şey silinmez."), baslik, okunan, #alintilar),
-                timeout = 6,
-            }
-            UIManager:show(kutu)
-        end
+        local sayfa, alintilar, okunan, iptal, kutu = nil, {}, 0, false, nil
         local function kapat()
             if kutu then UIManager:close(kutu); kutu = nil end
+        end
+        local function goster()
+            if kutu then UIManager:close(kutu) end
+            -- Kutu açık kalır; okuma yalnızca "Durdur" düğmesiyle durur.
+            kutu = ButtonDialog:new{
+                title = T(_("%1\n\n%2 sayfa · %3 alıntı\n\nOkuma sürüyor; hiçbir şey silinmez."), baslik, okunan, #alintilar),
+                buttons = { { { text = _("Durdur"), callback = function() iptal = true; kapat() end } } },
+            }
+            UIManager:show(kutu)
         end
         local adim
         local gorulen = {} -- aynı alıntı iki sayfada gelirse bir kez sayılır
         local ozetler = {} -- her sayfanın sunucu özeti (tanı için sonuçta gösterilir)
         adim = function()
+            if iptal then kapat(); return bitti(nil, _("Durduruldu."), nil, true) end
             local onceki = sayfa or { sayfa = 1, kume = -1, z = 0 }
             local liste, sonraki, tur, bilgi = Api:okurAlintilari(kadi, sayfa)
             if not liste then
@@ -188,8 +189,11 @@ return function(BinKitap)
     end
 
     function BinKitap:yinelenenleriOku(kadi)
-        self:alintilariOku(kadi, function(alintilar, hata, ozet)
+        self:alintilariOku(kadi, function(alintilar, hata, ozet, durdu)
             if not alintilar then
+                if durdu then
+                    return UIManager:show(InfoMessage:new{ text = _("Okuma durduruldu. Hiçbir şey silinmedi."), timeout = 6 })
+                end
                 return self:hataGoster(T(_("Alıntılar okunamadı: %1\n\nHiçbir şey silinmedi. 1000Kitap yoğunsa bir süre sonra tekrar dene."), hata))
             end
             local gruplar, atlanan = BinKitap.yinelenenleriBul(alintilar)
