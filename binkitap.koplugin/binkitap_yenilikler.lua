@@ -3,6 +3,12 @@
 -- indirip boş bir ortamda okur, bu yüzden burada kod çalıştırılmaz.
 return {
     {
+        surum = "1.3.23",
+        maddeler = {
+            "Tanı: Yinelenen alıntı temizleme ve alıntı arama, sunucunun her sayfa için ne döndürdüğünü sonuçta gösterir. Alıntılar neden 10 civarında kaldığını bulmak için.",
+        },
+    },
+    {
         surum = "1.3.22",
         maddeler = {
             "Yinelenen alıntı temizleme ve alıntı arama 10–11 alıntıda durmaz: sunucu \"devam yok\" dese de yeni alıntı geldikçe bir sonraki sayfa denenir. Yeni alıntı gelmeyince okuma biter.",

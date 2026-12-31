@@ -74,9 +74,9 @@ return function(BinKitap)
         if on and os.time() - on.zaman < ONBELLEK_OMRU then
             return self:alintiSonuclari(sorgu, on.liste)
         end
-        self:alintilariCek(kadi, kitap_id, function(liste)
+        self:alintilariCek(kadi, kitap_id, function(liste, ozet)
             onbellek[anahtar] = { zaman = os.time(), liste = liste }
-            self:alintiSonuclari(sorgu, liste)
+            self:alintiSonuclari(sorgu, liste, ozet)
         end)
     end
 
@@ -84,6 +84,7 @@ return function(BinKitap)
     function BinKitap:alintilariCek(kadi, kitap_id, cb)
         NetworkMgr:runWhenOnline(function()
             local hepsi, sayfalama, sayfa, iptal = {}, nil, 0, false
+            local ozetler = {}
             local kutu, kapatiyorum
             local function kapat()
                 if kutu then
@@ -112,16 +113,17 @@ return function(BinKitap)
             adim = function()
                 if iptal then kapat(); return end
                 sayfa = sayfa + 1
-                local liste, sonraki_veya_err = Api:okurAlintilari(kadi, sayfalama, kitap_id)
+                local liste, sonraki_veya_err, _tur, bilgi = Api:okurAlintilari(kadi, sayfalama, kitap_id)
                 if not liste then
                     kapat()
                     return self:hataGoster(sonraki_veya_err)
                 end
+                ozetler[#ozetler + 1] = string.format("%d. sayfa: %d alıntı · %s", sayfa, #liste, bilgi and bilgi.ozet or "-")
                 for _i, a in ipairs(liste) do hepsi[#hepsi + 1] = a end
                 sayfalama = sonraki_veya_err
                 if not sayfalama or sayfa >= EN_FAZLA_SAYFA then
                     kapat()
-                    return cb(hepsi)
+                    return cb(hepsi, table.concat(ozetler, "\n"))
                 end
                 if sayfa % 3 == 0 then goster() end
                 UIManager:scheduleIn(self:topluBekleme(0.3, 0.05), adim)
@@ -132,14 +134,14 @@ return function(BinKitap)
     end
 
     --- Listeyi sözcük/cümle araması ile süzer ve sonuçları bir listede gösterir.
-    function BinKitap:alintiSonuclari(sorgu, liste)
+    function BinKitap:alintiSonuclari(sorgu, liste, ozet)
         local aranan = Y.normal(sorgu)
         local bulunan = {}
         for _i, a in ipairs(liste) do
             if Y.normal(a.soz or ""):find(aranan, 1, true) then bulunan[#bulunan + 1] = a end
         end
         if #bulunan == 0 then
-            return self:bildir(T(_("\"%1\" için alıntı yok (%2 alıntı tarandı)."), sorgu, #liste))
+            return self:bildir(T(_("\"%1\" için alıntı yok (%2 alıntı tarandı)."), sorgu, #liste) .. (ozet and ("\n\n" .. ozet) or ""), ozet and 20 or nil)
         end
         table.sort(bulunan, function(x, y) return (x.zaman or 0) > (y.zaman or 0) end)
         local ogeler = {}

@@ -152,6 +152,7 @@ return function(BinKitap)
         end
         local adim
         local gorulen = {} -- aynı alıntı iki sayfada gelirse bir kez sayılır
+        local ozetler = {} -- her sayfanın sunucu özeti (tanı için sonuçta gösterilir)
         adim = function()
             if iptal then kapat(); return bitti(nil, _("Durduruldu.")) end
             local onceki = sayfa or { sayfa = 1, kume = -1, z = 0 }
@@ -172,8 +173,9 @@ return function(BinKitap)
                     yeni = yeni + 1
                 end
             end
+            ozetler[#ozetler + 1] = string.format("%d. sayfa: %d alıntı, %d yeni · %s", okunan, #liste, yeni, bilgi and bilgi.ozet or "-")
             sayfa = devamSayfasi(onceki, sonraki, yeni > 0, bilgi)
-            if not sayfa then kapat(); return bitti(alintilar) end
+            if not sayfa then kapat(); return bitti(alintilar, nil, table.concat(ozetler, "\n")) end
             if okunan >= Y.en_fazla_sayfa then
                 kapat()
                 return bitti(nil, T(_("Alıntıların %1 sayfadan fazla; hepsi okunamadı."), okunan))
@@ -186,7 +188,7 @@ return function(BinKitap)
     end
 
     function BinKitap:yinelenenleriOku(kadi)
-        self:alintilariOku(kadi, function(alintilar, hata)
+        self:alintilariOku(kadi, function(alintilar, hata, ozet)
             if not alintilar then
                 return self:hataGoster(T(_("Alıntılar okunamadı: %1\n\nHiçbir şey silinmedi. 1000Kitap yoğunsa bir süre sonra tekrar dene."), hata))
             end
@@ -200,13 +202,14 @@ return function(BinKitap)
             for _k in pairs(kitaplar) do kitap_sayisi = kitap_sayisi + 1 end
             local atlanan_metni = atlanan > 0
                 and ("\n\n" .. T(_("%1 grupta hangisinin önce gönderildiği anlaşılamadı; onlara dokunulmayacak."), atlanan)) or ""
+            local ozetMetni = ozet and ("\n\n" .. ozet) or ""
             if silinecek == 0 then
-                return self:bildir(T(_("Profilindeki %1 alıntı okundu: yinelenen alıntı yok."), #alintilar) .. atlanan_metni, 5)
+                return self:bildir(T(_("Profilindeki %1 alıntı okundu: yinelenen alıntı yok."), #alintilar) .. atlanan_metni .. ozetMetni, ozet and 20 or 5)
             end
             local dialog
             dialog = ButtonDialog:new{
                 title = T(_("Profilindeki %1 alıntı okundu. %2 kitapta %3 yinelenen alıntı var: her birinin ilk gönderileni kalacak, sonrakiler silinecek.\n\nSilmek geri alınamaz. Yavaş silinir; 1000Kitap yoğunsa yarıda kalabilir, kalanlar silinmez."),
-                    #alintilar, kitap_sayisi, silinecek) .. atlanan_metni,
+                    #alintilar, kitap_sayisi, silinecek) .. atlanan_metni .. ozetMetni,
                 title_align = "left",
                 buttons = {
                     {{ text = _("Listeyi gör"), callback = function() self:yinelenenListesi(gruplar) end }},

@@ -266,6 +266,24 @@ local function sayfalama(s)
     return { kume = s.kume, z = s.z, sayfa = (tonumber(s.sayfa) or 1) + 1 }
 end
 
+--- Tanı için: sayfanın liste dışındaki alanlarını kısa metne çevirir (metin değerleri 24 karakterle sınırlı).
+local function sayfaOzeti(s)
+    if type(s) ~= "table" then return nil end
+    local parca = {}
+    for k, v in pairs(s) do
+        if k ~= "liste" then
+            local t = type(v)
+            if t == "number" or t == "boolean" or (t == "string" and #v <= 24) then
+                parca[#parca + 1] = k .. "=" .. tostring(v)
+            else
+                parca[#parca + 1] = k .. ":" .. t
+            end
+        end
+    end
+    table.sort(parca)
+    return table.concat(parca, " ")
+end
+
 --- 1000Kitap genel puanı (10 üzerinden). "7,8", "7.8", 7.8 ya da 0/boş gelebilir.
 local function puanOku(v)
     if type(v) == "string" then v = tonumber((v:gsub(",", "."))) end
@@ -620,7 +638,7 @@ function Api:okurAlintilari(kadi, sayfalama_bilgisi, kitap_id)
             end
         end
     end
-    local bilgi = sonuc and { sayfa = sonuc.sayfa, kume = sonuc.kume, z = sonuc.z } or nil
+    local bilgi = sonuc and { sayfa = sonuc.sayfa, kume = sonuc.kume, z = sonuc.z, ozet = sayfaOzeti(sonuc) } or nil
     return liste, sayfalama(sonuc), nil, bilgi
 end
 
