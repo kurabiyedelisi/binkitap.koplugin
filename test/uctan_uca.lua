@@ -3935,6 +3935,122 @@ if onceki_ilerleme ~= nil then p.settings:saveSetting("ilerleme_modu", onceki_il
 p.settings:delSetting("hiz_modu")
 end)()
 
+-- Sayfalama: sunucunun hasMore alanı farklı biçimlerde gelebilir
+;(function()
+print("66) Sayfalama: hasMore biçimleri")
+local eski66 = YANIT["okurlar/okurCekV2"]
+local eski_gunluk66 = Api.gunluk
+local gunluk66 = {}
+Api.gunluk = function(tur, yer, mesaj) gunluk66[#gunluk66 + 1] = tostring(mesaj) end
+local hm66 = true
+local sayfalar66 = {}
+YANIT["okurlar/okurCekV2"] = function(r)
+  local sf = tonumber(r.q.sayfa) or 1
+  sayfalar66[#sayfalar66 + 1] = sf
+  local hm = hm66
+  if type(hm66) == "function" then hm = hm66(sf) end
+  return { _sonuc = { hasMore = hm, kume = 7, z = 3, sayfa = sf, liste = {
+    { turu = "sozler", id = tostring(sf), alt = { sozler = { kitapid = "1", sozParse = { parse = { "Alıntı " .. sf } } } } },
+  } }, bilgi = 1 }
+end
+
+for _, deger in ipairs({ true, "true", "TRUE", 1, "1", 3, "3" }) do
+  hm66 = deger
+  gunluk66 = {}
+  local _, sonraki = Api:okurAlintilari("okur", nil, nil)
+  kontrol(sonraki ~= nil and sonraki.sayfa == 2 and sonraki.kume == 7 and sonraki.z == 3 and #gunluk66 == 0,
+    "hasMore " .. tostring(deger) .. " devam sayılır, günlüğe yazılmaz")
+end
+
+for _, deger in ipairs({ false, "false", "FALSE", 0, "0", "" }) do
+  hm66 = deger
+  local _, sonraki = Api:okurAlintilari("okur", nil, nil)
+  kontrol(sonraki == nil, "hasMore " .. tostring(deger) .. " bitti sayılır")
+end
+
+hm66 = nil
+local _, sonraki_yok = Api:okurAlintilari("okur", nil, nil)
+kontrol(sonraki_yok == nil, "hasMore hiç yoksa bitti sayılır")
+
+gunluk66 = {}
+hm66 = { bilinmeyen = true }
+local liste66, sonraki66 = Api:okurAlintilari("okur", nil, nil)
+kontrol(sonraki66 == nil and #liste66 == 1 and #gunluk66 == 1 and gunluk66[1]:find("hasMore tanınmadı", 1, true) ~= nil,
+  "tanınmayan hasMore: alıntılar okunur, bitti sayılır ve günlüğe yazılır")
+
+-- Metin hasMore ile çok sayfalı okuma: 1 ve 2. sayfalarda "true", 3. sayfada "false"
+hm66 = function(sf) return sf < 3 and "true" or "false" end
+sayfalar66 = {}
+local tum66, s66 = {}, nil
+repeat
+  local liste, sonraki = Api:okurAlintilari("okur", s66, nil)
+  for _, a in ipairs(liste) do tum66[#tum66 + 1] = a.soz end
+  s66 = sonraki
+until s66 == nil or #sayfalar66 > 10
+kontrol(#tum66 == 3 and table.concat(sayfalar66, ",") == "1,2,3",
+  "metin hasMore ile üç sayfa okunur: " .. table.concat(sayfalar66, ","))
+
+YANIT["okurlar/okurCekV2"] = eski66
+Api.gunluk = eski_gunluk66
+end)()
+
+-- Gönder ve uyku moduna geç: Wi-Fi kapalıysa geçici açılır, gönderilir, kapanır, uyutulur
+;(function()
+print("67) Gönder ve uyku moduna geç: Wi-Fi geçici açılır/kapanır")
+local NM67 = require("ui/network/manager")
+local UM67 = require("ui/uimanager")
+local eski_on67 = NM67.turnOnWifiAndWaitForConnection
+UM67.suspend = function() UM67.uyku_sayisi = (UM67.uyku_sayisi or 0) + 1 end
+UM67.uyku_sayisi = 0
+p.settings:saveSetting("uyku_menu", true)
+p.settings:delSetting("hiz_modu")
+local function dugme67()
+  return derinBul(p:menuOgeleri(), function(o) return o.text == "Gönder ve uyku moduna geç" end)
+end
+kontrol(dugme67() ~= nil and derinBul(p:ayarlarMenusu(), function(o) return o.text == "Gönder ve uyku moduna geç" end) == nil,
+  "düğme ana menüde, Ayarlar › Uyku içinde değil")
+
+-- Wi-Fi kapalı: açılır, gönderilir, kapanır, uyutulur
+p.settings:saveSetting("kuyruk", {})
+puan["9517"] = nil
+p:siraya({ tur = "puan", kitap_id = "9517", kitap_adi = "Kaos Lordu", puan = 6 })
+network.online = false; ag_acik = false
+network.wifi_acildi, network.wifi_kapandi = 0, 0
+dugme67().callback()
+kontrol(puan["9517"] == 6 and #p:kuyruk() == 0 and network.wifi_acildi == 1 and network.wifi_kapandi == 1 and UM67.uyku_sayisi == 1,
+  "Wi-Fi kapalıyken: açıldı, gönderildi, kapandı, uyudu")
+
+-- Wi-Fi açık: Wi-Fi'ye dokunmadan gönderir ve uyutur
+p.settings:saveSetting("kuyruk", {})
+puan["9517"] = nil
+p:siraya({ tur = "puan", kitap_id = "9517", kitap_adi = "Kaos Lordu", puan = 7 })
+network.online = true; ag_acik = true
+network.wifi_acildi, network.wifi_kapandi = 0, 0
+dugme67().callback()
+kontrol(puan["9517"] == 7 and #p:kuyruk() == 0 and network.wifi_acildi == 0 and network.wifi_kapandi == 0 and UM67.uyku_sayisi == 2,
+  "Wi-Fi açıkken Wi-Fi'ye dokunmadan gönderir ve uyutur")
+
+-- Bağlantı hiç gelmezse: hemen uyumaz, 40 sn sonra vazgeçer, iş sırada kalır, Wi-Fi kapatılır
+p.settings:saveSetting("kuyruk", {})
+puan["9517"] = nil
+p:siraya({ tur = "puan", kitap_id = "9517", kitap_adi = "Kaos Lordu", puan = 8 })
+network.online = false; ag_acik = false
+network.wifi_acildi, network.wifi_kapandi = 0, 0
+NM67.turnOnWifiAndWaitForConnection = function() end
+dugme67().callback()
+kontrol(UM67.uyku_sayisi == 2 and puan["9517"] == nil, "bağlantı gelmeden uyumadı")
+calistir()
+local puan_sirada67 = false
+for _, oge in ipairs(p:kuyruk()) do if oge.tur == "puan" and oge.puan == 8 then puan_sirada67 = true end end
+kontrol(UM67.uyku_sayisi == 3 and puan["9517"] == nil and puan_sirada67 and network.wifi_kapandi == 1,
+  "bağlanamayınca vazgeçti: puan sırada kaldı, Wi-Fi kapatıldı, uyudu")
+
+NM67.turnOnWifiAndWaitForConnection = eski_on67
+UM67.suspend = nil
+p.settings:saveSetting("kuyruk", {})
+network.online = true; ag_acik = true
+end)()
+
 print(("\n%d hata"):format(hatalar))
 if #loglar > 0 then print("log: " .. table.concat(loglar, " | ")) end
 os.exit(hatalar == 0 and 0 or 1)

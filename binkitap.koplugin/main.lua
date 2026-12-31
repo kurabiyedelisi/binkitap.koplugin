@@ -2939,6 +2939,44 @@ function BinKitap:arkaPlanGonder(wifi_acabilir)
     if not ok then ORTAK.wifi_biz_actik = false end
 end
 
+--- "Gönder ve uyku moduna geç": sıradaki birkaç işi gönderir. Wi-Fi kapalıysa geçici açar,
+-- gönderdikten sonra kapatır, sonra cihazı uyutur. Bağlanamazsa iş sırada kalır.
+function BinKitap:gonderVeUyut()
+    if self.ui.document then
+        self:araVer()
+        ORTAK.uyku_araVer = true -- onSuspend aynı işi ikinci kez yapmasın
+    end
+    ORTAK.elle_uyku = true
+    local bitti, wifiBizActi = false, false
+    local function uyut()
+        if bitti then return end
+        bitti = true
+        if wifiBizActi then
+            wifiBizActi = false
+            pcall(function() NetworkMgr:turnOffWifi() end)
+        end
+        if UIManager.suspend then
+            UIManager:suspend()
+        else
+            ORTAK.elle_uyku, ORTAK.uyku_araVer = nil, nil
+            self:bildir(_("Bu cihazda uyku komutu kullanılamıyor."))
+        end
+    end
+    local function gonder()
+        pcall(self.uykuOncesiGonder, self, "menu")
+        uyut()
+    end
+    if #self:kuyruk() == 0 or not Api:kimlikVar() or NetworkMgr:isOnline() then
+        return gonder()
+    end
+    if not NetworkMgr.turnOnWifiAndWaitForConnection then return uyut() end
+    wifiBizActi = true
+    local ok = pcall(function() NetworkMgr:turnOnWifiAndWaitForConnection(gonder) end)
+    if not ok then return uyut() end
+    -- bağlanamazsa en geç 40 sn sonra vazgeç: işler sırada kalır
+    UIManager:scheduleIn(40, uyut)
+end
+
 ---------------------------------------------------------------------------
 -- Olaylar
 ---------------------------------------------------------------------------
@@ -3052,7 +3090,8 @@ function BinKitap:onCloseDocument()
 end
 
 function BinKitap:onSuspend()
-    if self.ui.document then self:araVer() end
+    if self.ui.document and not ORTAK.uyku_araVer then self:araVer() end
+    ORTAK.uyku_araVer = nil
     local elle = ORTAK.elle_uyku
     ORTAK.elle_uyku = nil
     self:uykuOncesiGonder(elle and "menu" or "guc_otomatik")
@@ -3382,20 +3421,7 @@ function BinKitap:ayarlarMenusu()
                 self.settings:flush()
                 if tm then tm:updateItems() end
             end,
-            help_text = _("Aşağıdaki \"Gönder ve uyku moduna geç\" ile uyutunca gönderir; cihazın kendi uyku düğmesiyle göndermez."),
-        },
-        {
-            text = _("Gönder ve uyku moduna geç"),
-            callback = function()
-                ORTAK.elle_uyku = true
-                if UIManager.suspend then
-                    UIManager:suspend()
-                else
-                    ORTAK.elle_uyku = nil
-                    self:bildir(_("Bu cihazda uyku komutu kullanılamıyor."))
-                end
-            end,
-            help_text = _("Eklentinin uyku düğmesi açıksa bekleyen birkaç işi gönderir, sonra cihazı uyutur."),
+            help_text = _("1000Kitap menüsünün en üstündeki \"Gönder ve uyku moduna geç\" ile uyutunca gönderir; cihazın kendi uyku düğmesiyle göndermez."),
         },
     }
     if self.uykuMenuOgesi then g_uyku[#g_uyku + 1] = self:uykuMenuOgesi() end
@@ -3675,6 +3701,13 @@ function BinKitap:menuOgeleri()
             separator = true,
         }
     end
+    -- En üstte: bekleyenleri gönderip cihazı uyutur (Ayarlar › Uyku içinde kalmasın)
+    ogeler[#ogeler + 1] = {
+        text = _("Gönder ve uyku moduna geç"),
+        callback = function() self:gonderVeUyut() end,
+        help_text = _("Bekleyen birkaç işi gönderir, Wi-Fi kapalıysa geçici açıp gönderdikten sonra kapatır ve cihazı uyutur."),
+        separator = true,
+    }
     local g_bukitap = #ogeler
     if self.ui.document then
         ogeler[#ogeler + 1] = {

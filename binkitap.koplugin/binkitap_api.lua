@@ -245,11 +245,25 @@ local function yazi(v)
     return tostring(v)
 end
 
-local function sayfalama(s)
-    if type(s) == "table" and (s.hasMore == true or s.hasMore == 1 or s.hasMore == "1") then
-        return { kume = s.kume, z = s.z, sayfa = (tonumber(s.sayfa) or 1) + 1 }
+--- Sunucunun "daha var mı" alanı: boolean, sayı ya da metin (true, "true", "1", 3 …) gelebilir.
+-- Dönüş: true = devam var, false = bitti, nil = tanınmayan biçim (çağıran günlüğe yazar).
+local function devamVarMi(v)
+    if v == nil or v == false then return false end
+    if v == true then return true end
+    if type(v) == "number" then return v > 0 end
+    if type(v) == "string" then
+        local t = v:lower():match("^%s*(.-)%s*$")
+        if t == "true" or t == "1" then return true end
+        if t == "false" or t == "0" or t == "" then return false end
+        local n = tonumber(t)
+        if n then return n > 0 end
     end
     return nil
+end
+
+local function sayfalama(s)
+    if type(s) ~= "table" or not devamVarMi(s.hasMore) then return nil end
+    return { kume = s.kume, z = s.z, sayfa = (tonumber(s.sayfa) or 1) + 1 }
 end
 
 --- 1000Kitap genel puanı (10 üzerinden). "7,8", "7.8", 7.8 ya da 0/boş gelebilir.
@@ -531,7 +545,7 @@ function Api:kesifListe(parametreler, sayfalama)
         end
     end
     local sonraki
-    if s.hasMore and s.hasMore ~= 0 and s.hasMore ~= "0" then
+    if devamVarMi(s.hasMore) then
         sonraki = { sayfa = (tonumber(s.sayfa) or sayfalama.sayfa) + 1, kume = s.kume or -1, z = s.z or 0 }
     end
     return liste, sonraki, s.baslik and yazi(s.baslik) or nil
@@ -585,8 +599,12 @@ function Api:okurAlintilari(kadi, sayfalama_bilgisi, kitap_id)
         { "sayfa", s.sayfa }, { "kume", s.kume }, { "z", s.z },
     }, nil, false)
     if not data then return nil, err, tur end
+    local sonuc = type(data._sonuc) == "table" and data._sonuc or nil
+    if sonuc and sonuc.hasMore ~= nil and devamVarMi(sonuc.hasMore) == nil and self.gunluk then
+        pcall(self.gunluk, "eklenti", "okurCekV2", "hasMore tanınmadı: " .. type(sonuc.hasMore) .. " " .. tostring(sonuc.hasMore))
+    end
     local liste = {}
-    local L = data._sonuc and data._sonuc.liste
+    local L = sonuc and sonuc.liste
     for _i, o in ipairs(type(L) == "table" and L or {}) do
         if type(o) == "table" and o.turu == "sozler" then
             local soz, ham = sozMetni(o)
@@ -602,7 +620,7 @@ function Api:okurAlintilari(kadi, sayfalama_bilgisi, kitap_id)
             end
         end
     end
-    return liste, sayfalama(data._sonuc)
+    return liste, sayfalama(sonuc)
 end
 
 --- Kendi alıntını siler (okurAlintilari'ndaki id ile). Geri alınamaz.
