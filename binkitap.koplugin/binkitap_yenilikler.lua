@@ -3,6 +3,13 @@
 -- indirip boş bir ortamda okur, bu yüzden burada kod çalıştırılmaz.
 return {
     {
+        surum = "1.3.21",
+        maddeler = {
+            "Gönder ve uyku moduna geç, 1000Kitap menüsünün en üstüne taşındı. Wi-Fi kapalıysa geçici açılır, bekleyen işleri gönderir, kapatır ve cihazı uyutur.",
+            "1000Kitap'tan gelen \"daha sayfa var\" bilgisi farklı biçimlerde gelse de tanınır. Yinelenen alıntı temizleme ve alıntı arama sayfaların devamını bu kurala göre okur. Tanınmayan bir biçim gelirse Hata günlüğüne yazılır.",
+        },
+    },
+    {
         surum = "1.3.20",
         maddeler = {
             "Menü gruplandı: Bu kitap, Kütüphane, Keşif, Alıntılar ve Gönderim başlıkları altında toplandı. Ayarlar da Mod ve bağlantı, Okuma, Gönderim, Alıntılar, Kitaplık ve Uyku başlıklarına ayrıldı.",
