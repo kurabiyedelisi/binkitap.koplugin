@@ -3,6 +3,12 @@
 -- indirip boş bir ortamda okur, bu yüzden burada kod çalıştırılmaz.
 return {
     {
+        surum = "1.3.24",
+        maddeler = {
+            "Alıntılarda sayfalama düzeltildi: sayfa bilgisi sunucuya bilimsel gösterimle (4.05e+15) gönderiliyordu, sonraki sayfa boş dönüyordu. Büyük sayılar artık tam olarak gönderilir.",
+        },
+    },
+    {
         surum = "1.3.23",
         maddeler = {
             "Tanı: Yinelenen alıntı temizleme ve alıntı arama, sunucunun her sayfa için ne döndürdüğünü sonuçta gösterir. Alıntılar neden 10 civarında kaldığını bulmak için.",

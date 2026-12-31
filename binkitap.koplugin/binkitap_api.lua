@@ -77,9 +77,17 @@ Api.YORUM_AYARLARI = {
     { kod = 6, ad = "Hiç kimse" },
 }
 
+--- Tam sayı değerli sayılar (sunucu kimlikleri, kume) bilimsel gösterime (4.05e+15) düşmeden yazılır.
+local function tamSayiMetni(v)
+    if type(v) == "number" and v == math.floor(v) and math.abs(v) < 2^63 then
+        return string.format("%.0f", v)
+    end
+    return tostring(v)
+end
+
 local function urlencode(s)
     if s == nil then return "" end
-    s = tostring(s)
+    s = tamSayiMetni(s)
     return (s:gsub("[^%w%-%._~]", function(c)
         return string.format("%%%02X", c:byte())
     end))
@@ -242,7 +250,7 @@ Api._bul = bul
 
 local function yazi(v)
     if isNull(v) then return "" end
-    return tostring(v)
+    return tamSayiMetni(v)
 end
 
 --- Sunucunun "daha var mı" alanı: boolean, sayı ya da metin (true, "true", "1", 3 …) gelebilir.
@@ -274,7 +282,7 @@ local function sayfaOzeti(s)
         if k ~= "liste" then
             local t = type(v)
             if t == "number" or t == "boolean" or (t == "string" and #v <= 24) then
-                parca[#parca + 1] = k .. "=" .. tostring(v)
+                parca[#parca + 1] = k .. "=" .. (t == "number" and tamSayiMetni(v) or tostring(v))
             else
                 parca[#parca + 1] = k .. ":" .. t
             end
