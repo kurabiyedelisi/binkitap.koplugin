@@ -620,7 +620,8 @@ function Api:okurAlintilari(kadi, sayfalama_bilgisi, kitap_id)
             end
         end
     end
-    return liste, sayfalama(sonuc)
+    local bilgi = sonuc and { sayfa = sonuc.sayfa, kume = sonuc.kume, z = sonuc.z } or nil
+    return liste, sayfalama(sonuc), nil, bilgi
 end
 
 --- Kendi alıntını siler (okurAlintilari'ndaki id ile). Geri alınamaz.

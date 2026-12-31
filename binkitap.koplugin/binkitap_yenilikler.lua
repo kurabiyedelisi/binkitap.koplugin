@@ -3,6 +3,12 @@
 -- indirip boş bir ortamda okur, bu yüzden burada kod çalıştırılmaz.
 return {
     {
+        surum = "1.3.22",
+        maddeler = {
+            "Yinelenen alıntı temizleme ve alıntı arama 10–11 alıntıda durmaz: sunucu \"devam yok\" dese de yeni alıntı geldikçe bir sonraki sayfa denenir. Yeni alıntı gelmeyince okuma biter.",
+        },
+    },
+    {
         surum = "1.3.21",
         maddeler = {
             "Gönder ve uyku moduna geç, 1000Kitap menüsünün en üstüne taşındı. Wi-Fi kapalıysa geçici açılır, bekleyen işleri gönderir, kapatır ve cihazı uyutur.",

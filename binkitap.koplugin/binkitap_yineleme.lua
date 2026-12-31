@@ -50,6 +50,17 @@ local function kisalt(s, n)
     return k .. "…"
 end
 
+--- Sonraki sayfanın isteği. Sunucu "daha var" dediyse onu kullanır. Demese de bu sayfada
+-- yeni alıntı geldiyse bir sonraki sayfayı dener; yeni alıntı gelmeyince (boş ya da aynı) durulur.
+local function devamSayfasi(onceki, sonraki, yeni_var, bilgi)
+    if sonraki or not yeni_var or type(bilgi) ~= "table" then return sonraki end
+    return {
+        sayfa = (tonumber(bilgi.sayfa) or onceki.sayfa) + 1,
+        kume = bilgi.kume or onceki.kume,
+        z = bilgi.z or onceki.z,
+    }
+end
+
 return function(BinKitap)
     local Api = BinKitap.Api
 
@@ -140,19 +151,28 @@ return function(BinKitap)
             if kutu then UIManager:close(kutu); kutu = nil end
         end
         local adim
+        local gorulen = {} -- aynı alıntı iki sayfada gelirse bir kez sayılır
         adim = function()
             if iptal then kapat(); return bitti(nil, _("Durduruldu.")) end
-            local liste, sonraki, tur = Api:okurAlintilari(kadi, sayfa)
+            local onceki = sayfa or { sayfa = 1, kume = -1, z = 0 }
+            local liste, sonraki, tur, bilgi = Api:okurAlintilari(kadi, sayfa)
             if not liste then
                 kapat()
                 return bitti(nil, tostring(sonraki or "?"), tur)
             end
             okunan = okunan + 1
+            local yeni = 0
             for _i, a in ipairs(liste) do
-                a.sayfa = okunan
-                alintilar[#alintilar + 1] = a
+                local anahtar = (a.id and a.id ~= "") and ("i" .. a.id)
+                    or ("s" .. tostring(a.kitap_id or "") .. "|" .. tostring(a.soz or ""))
+                if not gorulen[anahtar] then
+                    gorulen[anahtar] = true
+                    a.sayfa = okunan
+                    alintilar[#alintilar + 1] = a
+                    yeni = yeni + 1
+                end
             end
-            sayfa = sonraki
+            sayfa = devamSayfasi(onceki, sonraki, yeni > 0, bilgi)
             if not sayfa then kapat(); return bitti(alintilar) end
             if okunan >= Y.en_fazla_sayfa then
                 kapat()
@@ -246,13 +266,14 @@ return function(BinKitap)
             local sayfa, okunan, gorulen = nil, 0, {}
             local adim
             adim = function()
-                local liste, sonraki = Api:okurAlintilari(kadi, sayfa)
+                local onceki = sayfa or { sayfa = 1, kume = -1, z = 0 }
+                local liste, sonraki, _tur, bilgi = Api:okurAlintilari(kadi, sayfa)
                 if not liste then
                     return bitir(T(_("İlk silme doğrulanamadı (%1); başka hiçbir şey silinmedi."), tostring(sonraki or "?")))
                 end
                 okunan = okunan + 1
                 for _j, a in ipairs(liste) do gorulen[a.id] = true end
-                sayfa = sonraki
+                sayfa = devamSayfasi(onceki, sonraki, #liste > 0, bilgi)
                 if sayfa and okunan < gerek then return UIManager:scheduleIn(Y.okuma_araligi, adim) end
                 if gorulen[oge.alinti.id] or not gorulen[oge.kalan.id] then
                     logger.warn("1000Kitap: yinelenen silme doğrulanamadı", oge.alinti.id, oge.kalan.id)
