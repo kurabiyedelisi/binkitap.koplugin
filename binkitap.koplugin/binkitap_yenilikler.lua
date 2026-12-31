@@ -3,6 +3,12 @@
 -- indirip boş bir ortamda okur, bu yüzden burada kod çalıştırılmaz.
 return {
     {
+        surum = "1.3.27",
+        maddeler = {
+            "Alıntı silme artık yalnızca kutuya \"sil\" yazıp Sil'e basınca başlar; sayfa tuşuyla ya da yanlışlıkla silinmez. Silme penceresindeki tanı satırları kaldırıldı.",
+        },
+    },
+    {
         surum = "1.3.26",
         maddeler = {
             "Alıntı okurken ilerleme kutusu açık kalır. Okumayı durdurmak için \"Durdur\" düğmesine dokun; bu bir hata sayılmaz, hiçbir şey silinmez.",

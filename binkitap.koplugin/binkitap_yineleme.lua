@@ -18,6 +18,7 @@ Güvenlik:
 ]]
 
 local ButtonDialog = require("ui/widget/buttondialog")
+local InputDialog = require("ui/widget/inputdialog")
 local ConfirmBox = require("ui/widget/confirmbox")
 local InfoMessage = require("ui/widget/infomessage")
 local NetworkMgr = require("ui/network/manager")
@@ -213,13 +214,13 @@ return function(BinKitap)
             local dialog
             dialog = ButtonDialog:new{
                 title = T(_("Profilindeki %1 alıntı okundu. %2 kitapta %3 yinelenen alıntı var: her birinin ilk gönderileni kalacak, sonrakiler silinecek.\n\nSilmek geri alınamaz. Yavaş silinir; 1000Kitap yoğunsa yarıda kalabilir, kalanlar silinmez."),
-                    #alintilar, kitap_sayisi, silinecek) .. atlanan_metni .. ozetMetni,
+                    #alintilar, kitap_sayisi, silinecek) .. atlanan_metni,
                 title_align = "left",
                 buttons = {
-                    {{ text = _("Listeyi gör"), callback = function() self:yinelenenListesi(gruplar) end }},
+                    {{ text = _("Listeyi gör"), callback = function() self:yinelenenListesi(gruplar, ozet) end }},
                     {{ text = T(_("Sil (%1)"), silinecek), callback = function()
                         UIManager:close(dialog)
-                        NetworkMgr:runWhenOnline(function() self:yinelenenleriSil(kadi, gruplar) end)
+                        self:yinelenenSilOnayi(kadi, gruplar, silinecek)
                     end }},
                     {{ text = _("Vazgeç"), callback = function() UIManager:close(dialog) end }},
                 },
@@ -228,15 +229,39 @@ return function(BinKitap)
         end, _("1000Kitap'taki alıntıların okunuyor…"))
     end
 
-    function BinKitap:yinelenenListesi(gruplar)
+    function BinKitap:yinelenenListesi(gruplar, ozet)
         local satirlar = {}
         for _i, g in ipairs(gruplar) do
             satirlar[#satirlar + 1] = T(_("“%1” — %2 kopya, %3 silinecek"), kisalt(g.soz, 120), #g.silinecek + 1, #g.silinecek)
         end
         UIManager:show(TextViewer:new{
             title = _("Yinelenen alıntılar"),
-            text = table.concat(satirlar, "\n\n"),
+            text = (ozet and (_("Sunucu yanıtı (tanı):") .. "\n" .. ozet .. "\n\n") or "") .. table.concat(satirlar, "\n\n"),
         })
+    end
+
+    --- Silme yalnızca kutuya "sil" yazılıp Sil'e basılınca başlar; sayfa tuşu ya da yanlış dokunuş silemez.
+    function BinKitap:yinelenenSilOnayi(kadi, gruplar, silinecek)
+        local dialog
+        dialog = InputDialog:new{
+            title = T(_("%1 alıntı silinecek ve geri alınamaz.\n\nSilmek için kutuya sil yaz, sonra Sil'e bas."), silinecek),
+            input_hint = _("sil"),
+            buttons = {{
+                { text = _("Vazgeç"), id = "close", callback = function() UIManager:close(dialog) end },
+                {
+                    text = _("Sil"),
+                    callback = function()
+                        if sade(dialog:getInputText()) ~= "sil" then
+                            return UIManager:show(InfoMessage:new{ text = _("“sil” yazılmadı; hiçbir şey silinmedi."), timeout = 4 })
+                        end
+                        UIManager:close(dialog)
+                        NetworkMgr:runWhenOnline(function() self:yinelenenleriSil(kadi, gruplar) end)
+                    end,
+                },
+            }},
+        }
+        UIManager:show(dialog)
+        dialog:onShowKeyboard()
     end
 
     function BinKitap:yinelenenleriSil(kadi, gruplar)
