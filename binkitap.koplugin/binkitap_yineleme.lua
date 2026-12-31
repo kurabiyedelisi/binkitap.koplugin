@@ -138,12 +138,13 @@ return function(BinKitap)
     --- Profildeki alıntıları sayfa sayfa okur; bitince (liste) ya da (nil, hata) ile döner.
     function BinKitap:alintilariOku(kadi, bitti, baslik)
         local Y = BinKitap.YINELEME
-        local sayfa, alintilar, okunan, iptal, kutu = nil, {}, 0, false, nil
+        local sayfa, alintilar, okunan, kutu = nil, {}, 0, nil
         local function goster()
             if kutu then UIManager:close(kutu) end
+            -- Kutu kendiliğinden kapanır; yanlışlıkla dokunulunca okuma durmaz.
             kutu = InfoMessage:new{
-                text = T(_("%1\n\n%2 sayfa · %3 alıntı\n\nDurdurmak için dokun; hiçbir şey silinmez."), baslik, okunan, #alintilar),
-                dismiss_callback = function() iptal = true; kutu = nil end,
+                text = T(_("%1\n\n%2 sayfa · %3 alıntı\n\nOkuma sürüyor; hiçbir şey silinmez."), baslik, okunan, #alintilar),
+                timeout = 6,
             }
             UIManager:show(kutu)
         end
@@ -154,7 +155,6 @@ return function(BinKitap)
         local gorulen = {} -- aynı alıntı iki sayfada gelirse bir kez sayılır
         local ozetler = {} -- her sayfanın sunucu özeti (tanı için sonuçta gösterilir)
         adim = function()
-            if iptal then kapat(); return bitti(nil, _("Durduruldu.")) end
             local onceki = sayfa or { sayfa = 1, kume = -1, z = 0 }
             local liste, sonraki, tur, bilgi = Api:okurAlintilari(kadi, sayfa)
             if not liste then

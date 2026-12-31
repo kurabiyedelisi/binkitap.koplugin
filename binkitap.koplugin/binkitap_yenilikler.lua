@@ -3,6 +3,12 @@
 -- indirip boş bir ortamda okur, bu yüzden burada kod çalıştırılmaz.
 return {
     {
+        surum = "1.3.25",
+        maddeler = {
+            "Alıntı okurken ilerleme kutusuna yanlışlıkla dokunmak okumayı durdurmaz artık; kutu kendiliğinden kapanır.",
+        },
+    },
+    {
         surum = "1.3.24",
         maddeler = {
             "Alıntılarda sayfalama düzeltildi: sayfa bilgisi sunucuya bilimsel gösterimle (4.05e+15) gönderiliyordu, sonraki sayfa boş dönüyordu. Büyük sayılar artık tam olarak gönderilir.",
