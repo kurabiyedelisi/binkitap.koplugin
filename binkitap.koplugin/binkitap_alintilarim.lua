@@ -71,6 +71,8 @@ local function gorunumAl(d)
     return {
         metin = g.metin == "bas" and "bas" or "tam",
         baslik = g.baslik == "alt" and "alt" or "ust",
+        -- Paylaş düğmesi: metin (QR), görsel ya da her seferinde sor.
+        paylasim = (g.paylasim == "metin" or g.paylasim == "gorsel") and g.paylasim or "sor",
         bilgi = {
             kitap = bayrak(b.kitap, true),
             sayfa = bayrak(b.sayfa, true),
@@ -449,7 +451,7 @@ return function(BinKitap)
         end
         alt[#alt + 1] = { text = _("Kapat"), callback = kapat }
         satirlar[#satirlar + 1] = alt
-        satirlar[#satirlar + 1] = { { text = _("QR kodu (bu alıntı)"), callback = function() self:alintiQrGoster(q) end } }
+        satirlar[#satirlar + 1] = { { text = _("Paylaş ›"), callback = function() self:alintiPaylas(q) end } }
 
         ekran = TextViewer:new{
             title = baslik,
@@ -477,20 +479,124 @@ return function(BinKitap)
         self:qrEkraniAc(BinKitap.Qr.parcala(qrMetni(depoAl(), q)), 1)
     end
 
+    --- Paylaş: ayara göre metin (QR), görsel ya da her seferinde sorulur.
+    function BinKitap:alintiPaylas(q)
+        local tercih = gorunumAl(depoAl()).paylasim
+        if tercih == "metin" then return self:alintiQrGoster(q) end
+        if tercih == "gorsel" then return self:alintiGorselSor(q) end
+        local dlg
+        local function kapat() UIManager:close(dlg) end
+        dlg = ButtonDialog:new{
+            title = _("Nasıl paylaşılsın?"),
+            buttons = {
+                { { text = _("Metin (QR)"), callback = function() kapat(); self:alintiQrGoster(q) end } },
+                { { text = _("Görsel"), callback = function() kapat(); self:alintiGorselSor(q) end } },
+                { { text = _("Vazgeç"), callback = kapat } },
+            },
+        }
+        UIManager:show(dlg)
+    end
+
+    --- Görsel paylaşımında arka plan (açık ya da koyu) sorulur.
+    function BinKitap:alintiGorselSor(q)
+        local dlg
+        local function kapat() UIManager:close(dlg) end
+        dlg = ButtonDialog:new{
+            title = _("Arka plan"),
+            buttons = {
+                { { text = _("Açık"), callback = function() kapat(); self:alintiGorselPaylas(q, false) end },
+                  { text = _("Koyu"), callback = function() kapat(); self:alintiGorselPaylas(q, true) end } },
+                { { text = _("Vazgeç"), callback = kapat } },
+            },
+        }
+        UIManager:show(dlg)
+    end
+
+    --- Alıntıdan estetik bir PNG kartı üretir ve telefona bağlantısını QR olarak verir.
+    function BinKitap:alintiGorselPaylas(q, koyu)
+        if not BinKitap.Gorsel then
+            return UIManager:show(InfoMessage:new{ text = _("Görsel modülü yüklenemedi."), timeout = 6 })
+        end
+        local d = depoAl()
+        local yol, hata = BinKitap.Gorsel.kartYaz({
+            soz = q.soz,
+            kitap = kitapAdi(d, q.kitap_id),
+            sayfa = q.kitap_sayfasi,
+            tarih = zamanMetni(q.zaman),
+            koyu = koyu,
+        })
+        if not yol then
+            return UIManager:show(InfoMessage:new{ text = T(_("Görsel hazırlanamadı: %1"), tostring(hata)), timeout = 8 })
+        end
+        self:gorselPaylasimBaslat(yol)
+    end
+
+    --- Görseli telefona geçici bağlantıyla verir. Bağlantı QR olarak gösterilir; telefon indirince ya da
+    --- ekran kapanınca sunucu durur ve dosya silinir. Wi-Fi kapalıysa geçici açılır, iş bitince kapanır.
+    function BinKitap:gorselPaylasimBaslat(yol)
+        local G = BinKitap.Gorsel
+        local wifiBizActi, oturum = false, nil
+        local function wifiKapat()
+            if wifiBizActi then
+                wifiBizActi = false
+                pcall(function() NetworkMgr:turnOffWifi() end)
+            end
+        end
+        local function hazirla()
+            local o, hata = G.paylasimBaslat({
+                yol = yol,
+                bitti = function(neden)
+                    oturum = nil
+                    wifiKapat()
+                    if neden == "indirildi" then
+                        UIManager:show(InfoMessage:new{ text = _("Görsel telefona indirildi."), timeout = 4 })
+                    elseif neden == "zaman" then
+                        UIManager:show(InfoMessage:new{ text = _("Paylaşım süresi doldu. Yeniden dene."), timeout = 5 })
+                    end
+                end,
+            })
+            if not o then
+                wifiKapat()
+                os.remove(yol)
+                local mesaj = hata == "ip" and _("Cihazın ağ adresi alınamadı. Wi‑Fi bağlı mı?")
+                    or _("Paylaşım sunucusu başlatılamadı.")
+                return UIManager:show(InfoMessage:new{ text = mesaj, timeout = 8 })
+            end
+            oturum = o
+            self:qrEkraniAc({ o.url }, 1, {
+                baslik = _("Alıntı görseli"),
+                ipucu = _("Telefonun kamerasıyla okut; açılan bağlantıdan görseli indir. Telefon bu cihazla aynı Wi‑Fi'de olmalı. Kapatınca bağlantı geçersiz olur."),
+                kapandi = function() if oturum then oturum.kapat() end end,
+            })
+        end
+        if NetworkMgr:isOnline() or not NetworkMgr.turnOnWifiAndWaitForConnection then
+            return hazirla()
+        end
+        wifiBizActi = true
+        local ok = pcall(function() NetworkMgr:turnOnWifiAndWaitForConnection(hazirla) end)
+        if not ok then
+            wifiBizActi = false
+            os.remove(yol)
+            UIManager:show(InfoMessage:new{ text = _("Wi‑Fi açılamadı."), timeout = 6 })
+        end
+    end
+
     --- QR ekranı: parcalar[i] QR olarak gösterilir. Telefonun kamerası okuyunca metni gösterir;
     --- sunucu ya da ağ gerekmez. Kapat ya da geri tuşu alıntı ekranına döner.
     --- Üretim ağır olabilir: önce bilgi gösterilir, iş bir sonraki çizim turunda yapılır; ekran donmuş görünmez.
-    function BinKitap:qrEkraniAc(parcalar, i)
+    --- opts (isteğe bağlı): baslik, ipucu, kapandi (ekran kapanınca çağrılır).
+    function BinKitap:qrEkraniAc(parcalar, i, opts)
         local bilgi = InfoMessage:new{ text = _("QR hazırlanıyor…") }
         UIManager:show(bilgi)
         UIManager:scheduleIn(0.1, function()
             UIManager:close(bilgi)
-            self:qrEkraniCiz(parcalar, i)
+            self:qrEkraniCiz(parcalar, i, opts)
         end)
     end
 
     --- Ekran tam yenilenerek (flaş) çizilir: e-kağıtta kısmi yenileme eski QR'ın izini bırakır, QR okunmaz ya da yanlış görünür.
-    function BinKitap:qrEkraniCiz(parcalar, i)
+    function BinKitap:qrEkraniCiz(parcalar, i, opts)
+        opts = opts or {}
         local bb
         local ok, hata = pcall(function()
             local Blitbuffer = require("ffi/blitbuffer")
@@ -534,14 +640,15 @@ return function(BinKitap)
                 if bb and bb.free then bb:free() end
                 bb = nil
                 UIManager:setDirty("all", "full")
+                if opts.kapandi then opts.kapandi() end
             end
             local function gecis(j)
                 kapat()
-                self:qrEkraniAc(parcalar, j)
+                self:qrEkraniAc(parcalar, j, opts)
             end
             local coklu = #parcalar > 1
-            local baslik = coklu and T(_("Alıntı QR · %1/%2"), i, #parcalar) or _("Alıntı QR")
-            local ipucu = _("Telefonun kamerasıyla okut. Kamera metni gösterir; kopyalayıp kullanabilirsin.")
+            local baslik = opts.baslik or (coklu and T(_("Alıntı QR · %1/%2"), i, #parcalar) or _("Alıntı QR"))
+            local ipucu = opts.ipucu or _("Telefonun kamerasıyla okut. Kamera metni gösterir; kopyalayıp kullanabilirsin.")
             if coklu then ipucu = ipucu .. "\n" .. _("Parçaları sırayla okut.") end
 
             local satirlar = {}
@@ -615,6 +722,9 @@ return function(BinKitap)
             onay("tarih", _("Tarihi göster")),
             secim("baslik", "ust", _("Bilgi satırı metnin üstünde")),
             secim("baslik", "alt", _("Bilgi satırı metnin altında")),
+            secim("paylasim", "metin", _("Paylaşım: metin (QR)")),
+            secim("paylasim", "gorsel", _("Paylaşım: görsel")),
+            secim("paylasim", "sor", _("Paylaşım: her seferinde sor")),
         }
     end
 

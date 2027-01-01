@@ -365,7 +365,20 @@ end
 
 package.preload["socket.http"] = function() return { request = fake_request } end
 package.preload["ssl.https"] = function() return { request = fake_request } end
-package.preload["socket"] = function() return { skip = function(n, ...) return select(n + 1, ...) end } end
+-- Cihaz adresi: UDP soketinin yerel adresi taklidi (PAYLAS_IP.ok = false ise adres bulunamaz)
+PAYLAS_IP = { ip = "192.168.1.50", ok = true }
+package.preload["socket"] = function()
+  return {
+    skip = function(n, ...) return select(n + 1, ...) end,
+    udp = function()
+      return {
+        setpeername = function() return PAYLAS_IP.ok and 1 or nil end,
+        getsockname = function() return PAYLAS_IP.ip, 0 end,
+        close = function() end,
+      }
+    end,
+  }
+end
 package.preload["ltn12"] = function()
   return {
     source = { string = function(s) local done = false; return function() if done then return nil end; done = true; return s end end },
@@ -403,6 +416,9 @@ package.preload["ui/uimanager"] = function()
     scheduleIn = function(_, s, f) zamanlanan[#zamanlanan + 1] = f end,
     unschedule = function(_, f) for i = #zamanlanan, 1, -1 do if zamanlanan[i] == f then table.remove(zamanlanan, i) end end end,
     setDirty = function(_, w, tip) if w == "all" and tip == "full" then tamYenileme = tamYenileme + 1 end end,
+    insertZMQ = function(_, z) return { zmq = z } end,
+    removeZMQ = function() end,
+    nextTick = function(_, f) zamanlanan[#zamanlanan + 1] = f end,
     forceRePaint = function() end,
     askForRestart = function(_, m) gosterilen[#gosterilen + 1] = { _tur = "Restart", text = m } end,
   }
@@ -416,7 +432,27 @@ package.preload["ui/network/manager"] = function()
     turnOffWifi = function() network.wifi_kapandi = network.wifi_kapandi + 1; network.online = false end,
   }
 end
-package.preload["datastorage"] = function() return { getSettingsDir = function() return "/tmp" end } end
+package.preload["datastorage"] = function() return { getSettingsDir = function() return "/tmp" end, getDataDir = function() return "/tmp" end } end
+-- Geçici paylaşım sunucusu taklidi: start() dolu portta başarısız olur, stop() sayılır
+PAYLAS_DOLU = {}   -- dolu portlar
+PAYLAS_DURDU = 0   -- stop() çağrı sayısı
+rawset(_G, "PAYLAS_SUNUCU", false)   -- son başlatılan sunucu (çalışma zamanında atanır)
+rawset(_G, "SON_PNG", false)         -- son yazılan PNG yolu (çalışma zamanında atanır)
+package.preload["ui/message/simpletcpserver"] = function()
+  local S = {}
+  function S:new(o)
+    local s = { opts = o, started = false }
+    return setmetatable(s, { __index = S })
+  end
+  function S:start()
+    if PAYLAS_DOLU[self.opts.port] then return nil, "dolu" end
+    self.started = true
+    PAYLAS_SUNUCU = self
+    return true
+  end
+  function S:stop() self.started = false; PAYLAS_DURDU = PAYLAS_DURDU + 1 end
+  return S
+end
 local function yeniAyarlar()
   local S = {}
   function S:open() local o = { data = {} }; setmetatable(o, { __index = S }); return o end
@@ -544,6 +580,14 @@ package.preload["ffi/blitbuffer"] = function()
     local bb = { w = w, h = h, tip = tip, boyali = 0, dolu = false }
     function bb:fill(_) self.dolu = true end
     function bb:paintRect(_, _, _, _, _) self.boyali = self.boyali + 1 end
+    function bb:free() self.serbest = true end
+    -- PNG taklidi: gerçek dosya yazar; içerik test için sabit
+    function bb:writePNG(yol)
+      local f = io.open(yol, "wb")
+      if not f then error("PNG yazılamadı: " .. tostring(yol)) end
+      f:write("PNG-TEST"); f:close()
+      SON_PNG = yol
+    end
     return bb
   end
   return B
@@ -1236,13 +1280,13 @@ fm.settings:saveSetting("kitapliga_ekle", nil)
 do
 print("28) GitHub'dan güncelleme")
 local G = Plugin._guncelleme
-kontrol(Plugin.SURUM == "1.3.35", "sürüm _meta.lua'dan okundu: " .. tostring(Plugin.SURUM))
+kontrol(Plugin.SURUM == "1.3.36", "sürüm _meta.lua'dan okundu: " .. tostring(Plugin.SURUM))
 kontrol(G.dahaYeni("1.2.30", "1.2.9") and G.dahaYeni("1.3", "1.2.9") and not G.dahaYeni("1.3.22", "1.3.22")
   and not G.dahaYeni("1.3.21", "1.3.22"), "sürüm karşılaştırma sayıyla yapılıyor")
 local ayar_ogeleri = fm:ayarlarMenusu()
 local gun_oge = derinBul(ayar_ogeleri, function(o) return o.text and o.text:find("^Güncellemeleri denetle") end)
 local oto_oge = derinBul(ayar_ogeleri, function(o) return o.text == "Haftada bir kendiliğinden denetle" end)
-kontrol(gun_oge and gun_oge.text == "Güncellemeleri denetle (sürüm 1.3.35)" and oto_oge and oto_oge.checked_func(),
+kontrol(gun_oge and gun_oge.text == "Güncellemeleri denetle (sürüm 1.3.36)" and oto_oge and oto_oge.checked_func(),
   "ayarlarda denetle düğmesi ve varsayılan açık haftalık denetim")
 
 local DIZ = GERCEK .. "/binkitap.koplugin"
@@ -1250,7 +1294,7 @@ gercek_lfs.mkdir(GERCEK); gercek_lfs.mkdir(DIZ)
 local function yaz(yol, m) local h = assert(io.open(yol, "wb")); h:write(m); h:close() end
 local function oku(yol) local h = io.open(yol, "rb"); if not h then return nil end; local m = h:read("*a"); h:close(); return m end
 yaz(DIZ .. "/main.lua", "-- eski main\n")
-yaz(DIZ .. "/_meta.lua", 'return { version = "1.3.35" }\n')
+yaz(DIZ .. "/_meta.lua", 'return { version = "1.3.36" }\n')
 yaz(DIZ .. "/ayar.lua", 'return { oturum_kodu = "GIZLI" }\n')
 fm.path = DIZ
 
@@ -1280,25 +1324,25 @@ local function depoKur(surum, dosyalar, bozuk)
   GITHUB[listeAdres("main")] = encode(liste)
 end
 
-depoKur("1.3.35", { ["main.lua"] = "-- aynı\n" })
+depoKur("1.3.36", { ["main.lua"] = "-- aynı\n" })
 fm:guncellemeDenetle(false)
-kontrol(son("InfoMessage").text == "En son sürümü kullanıyorsun (1.3.35).", "güncel: " .. son("InfoMessage").text)
+kontrol(son("InfoMessage").text == "En son sürümü kullanıyorsun (1.3.36).", "güncel: " .. son("InfoMessage").text)
 kontrol(fm.settings:readSetting("guncelleme_son_denetim") == os.time(), "denetim zamanı kaydedildi")
 
 GITHUB[depo.ham .. "_meta.lua"] = 503
 fm:guncellemeDenetle(false)
 kontrol(son("InfoMessage").text:find("HTTP 503", 1, true) ~= nil, "hata gösterildi: " .. son("InfoMessage").text)
 
-depoKur("1.3.36", { ["main.lua"] = "-- yeni main\nreturn 1\n", ["binkitap_yeni.lua"] = "return {}\n", ["ayar.lua"] = "return { oturum_kodu = \"SIFIRLANDI\" }\n",
-  ["binkitap_yenilikler.lua"] = 'return { { surum = "1.3.36", maddeler = { "Yeni şey bir", "Yeni şey iki" } }, { surum = "1.3.35", maddeler = { "Eski şey" } } }\n' })
+depoKur("1.3.37", { ["main.lua"] = "-- yeni main\nreturn 1\n", ["binkitap_yeni.lua"] = "return {}\n", ["ayar.lua"] = "return { oturum_kodu = \"SIFIRLANDI\" }\n",
+  ["binkitap_yenilikler.lua"] = 'return { { surum = "1.3.37", maddeler = { "Yeni şey bir", "Yeni şey iki" } }, { surum = "1.3.36", maddeler = { "Eski şey" } } }\n' })
 fm:guncellemeDenetle(false)
 local gk = son("ConfirmBox")
-kontrol(gk and gk.text:find("yeni sürümü var: 1.3.36 (sendeki 1.3.35)", 1, true) ~= nil, "yeni sürüm soruldu")
+kontrol(gk and gk.text:find("yeni sürümü var: 1.3.37 (sendeki 1.3.36)", 1, true) ~= nil, "yeni sürüm soruldu")
 kontrol(gk.text:find("Yenilikler:\n• Yeni şey bir\n• Yeni şey iki", 1, true) and not gk.text:find("Eski şey", 1, true),
   "onay penceresinde yalnızca yeni sürümün notları: " .. gk.text:gsub("\n", " / "))
 gk.ok_callback()
 kontrol(oku(DIZ .. "/main.lua") == "-- yeni main\nreturn 1\n" and oku(DIZ .. "/binkitap_yeni.lua") == "return {}\n"
-  and oku(DIZ .. "/_meta.lua"):find("1.3.36", 1, true), "yeni dosyalar yerinde")
+  and oku(DIZ .. "/_meta.lua"):find("1.3.37", 1, true), "yeni dosyalar yerinde")
 kontrol(oku(DIZ .. "/ayar.lua") == 'return { oturum_kodu = "GIZLI" }\n', "ayar.lua'ya dokunulmadı")
 local ayar_istendi = false
 local sabit_indirme, dal_indirme = false, false
@@ -1311,69 +1355,69 @@ kontrol(sabit_indirme and not dal_indirme, "dosyalar commit'e sabit adresten ind
 kontrol(not ayar_istendi, "depodaki ayar.lua indirilmedi bile")
 kontrol(oku(DIZ .. "/.yedek/main.lua") == "-- eski main\n", "eski sürüm .yedek'te")
 kontrol(gercek_lfs.attributes(DIZ .. "/.guncelleme/main.lua", "mode") == nil, "geçici klasörde dosya kalmadı")
-kontrol(son("Restart") and son("Restart").text:find("1.3.36", 1, true), "yeniden başlatma istendi")
-kontrol(fm.settings:readSetting("guncelleme_kurulan") == "1.3.36", "kurulan sürüm kaydedildi")
+kontrol(son("Restart") and son("Restart").text:find("1.3.37", 1, true), "yeniden başlatma istendi")
+kontrol(fm.settings:readSetting("guncelleme_kurulan") == "1.3.37", "kurulan sürüm kaydedildi")
 fm:guncellemeDenetle(false)
-kontrol(son("InfoMessage").text:find("1.3.36 zaten indirildi", 1, true) ~= nil, "yeniden başlatmadan önce tekrar sormuyor")
+kontrol(son("InfoMessage").text:find("1.3.37 zaten indirildi", 1, true) ~= nil, "yeniden başlatmadan önce tekrar sormuyor")
 
 local once_main = oku(DIZ .. "/main.lua")
-depoKur("1.3.36", { ["main.lua"] = "bu lua değil (\n" })
-fm:guncellemeKur("1.3.36")
+depoKur("1.3.37", { ["main.lua"] = "bu lua değil (\n" })
+fm:guncellemeKur("1.3.37")
 kontrol(son("InfoMessage").text:find("main.lua bozuk", 1, true) and oku(DIZ .. "/main.lua") == once_main,
   "bozuk dosya: hiçbir şey değişmedi")
-depoKur("1.3.36", { ["main.lua"] = "return 2\n" }, { boyut = "main.lua" })
-fm:guncellemeKur("1.3.36")
+depoKur("1.3.37", { ["main.lua"] = "return 2\n" }, { boyut = "main.lua" })
+fm:guncellemeKur("1.3.37")
 kontrol(son("InfoMessage").text:find("main.lua tam inmedi", 1, true) and son("InfoMessage").text:find("birkaç dakika sonra", 1, true)
   and oku(DIZ .. "/main.lua") == once_main, "eksik indirme: hiçbir şey değişmedi")
-depoKur("1.3.36", { ["main.lua"] = "return 2\n", ["resimler"] = "x" }, { klasor = "resimler" })
-fm:guncellemeKur("1.3.36")
+depoKur("1.3.37", { ["main.lua"] = "return 2\n", ["resimler"] = "x" }, { klasor = "resimler" })
+fm:guncellemeKur("1.3.37")
 kontrol(son("InfoMessage").text:find("elle kurulmalı", 1, true) and oku(DIZ .. "/main.lua") == once_main,
   "yeni klasör içeren sürüm otomatik kurulmadı")
 
 -- yayından hemen sonra: dal adresleri (ham önbellek) hâlâ eski dosyaları veriyor
-depoKur("1.3.36", { ["main.lua"] = "return 24\n", ["binkitap_yenilikler.lua"] = 'return { { surum = "1.3.36", maddeler = { "Dört" } } }\n' })
-GITHUB[HAM .. "_meta.lua"] = 'return { version = "1.3.35" }\n'
+depoKur("1.3.37", { ["main.lua"] = "return 24\n", ["binkitap_yenilikler.lua"] = 'return { { surum = "1.3.37", maddeler = { "Dört" } } }\n' })
+GITHUB[HAM .. "_meta.lua"] = 'return { version = "1.3.36" }\n'
 GITHUB[HAM .. "main.lua"] = "-- yeni main\nreturn 1\n"
 GITHUB[HAM .. "binkitap_yenilikler.lua"] = 'return {}\n'
 fm.settings:delSetting("guncelleme_kurulan")
 fm:guncellemeDenetle(false)
 local bk = son("ConfirmBox")
-kontrol(bk and bk.text:find("yeni sürümü var: 1.3.36", 1, true) and bk.text:find("• Dört", 1, true),
+kontrol(bk and bk.text:find("yeni sürümü var: 1.3.37", 1, true) and bk.text:find("• Dört", 1, true),
   "bayat önbellekte bile yeni sürüm ve notları görüldü")
 bk.ok_callback()
-kontrol(oku(DIZ .. "/main.lua") == "return 24\n" and oku(DIZ .. "/_meta.lua"):find("1.3.36", 1, true),
+kontrol(oku(DIZ .. "/main.lua") == "return 24\n" and oku(DIZ .. "/_meta.lua"):find("1.3.37", 1, true),
   "bayat önbellek: commit'e sabit dosyalar kuruldu")
-kontrol(son("Restart") and son("Restart").text:find("1.3.36", 1, true), "bayat önbellek: kurulum tamamlandı")
+kontrol(son("Restart") and son("Restart").text:find("1.3.37", 1, true), "bayat önbellek: kurulum tamamlandı")
 once_main = oku(DIZ .. "/main.lua")
 
 -- commit bulunamazsa dal adreslerine düşer; eski dosyalarla karışık kurulum yapmaz
 GITHUB[REF] = 403
-GITHUB[HAM .. "_meta.lua"] = 'return { version = "1.3.35" }\n'
+GITHUB[HAM .. "_meta.lua"] = 'return { version = "1.3.36" }\n'
 GITHUB[listeAdres("main")] = encode({ { type = "file", name = "_meta.lua", size = #GITHUB[HAM .. "_meta.lua"] },
   { type = "file", name = "main.lua", size = #GITHUB[HAM .. "main.lua"] } })
-fm:guncellemeKur("1.3.36")
+fm:guncellemeKur("1.3.37")
 kontrol(son("InfoMessage").text:find("henüz yeni sürümün dosyalarını vermiyor", 1, true) and oku(DIZ .. "/main.lua") == once_main,
   "dal adresi eski sürümü verince kurulum yapılmadı")
-depoKur("1.3.36", { ["main.lua"] = "return 25\n" })
+depoKur("1.3.37", { ["main.lua"] = "return 25\n" })
 GITHUB[REF] = 404
-fm:guncellemeKur("1.3.36")
+fm:guncellemeKur("1.3.37")
 kontrol(oku(DIZ .. "/main.lua") == "return 25\n", "commit bulunamayınca dal adresleriyle kuruldu")
 fm.settings:delSetting("guncelleme_kurulan")
 
 -- haftalık sessiz denetim
-depoKur("1.3.36", { ["main.lua"] = "return 3\n" })
+depoKur("1.3.37", { ["main.lua"] = "return 3\n" })
 fm.settings:saveSetting("guncelleme_son_denetim", os.time() - 2 * 24 * 3600)
 -- yalnızca bu adımdan sonra açılan kutulara bak (önceki bölümlerin kutusu kalabilir)
 local n0_67 = #gosterilen
 fm:onNetworkConnected(); calistir()
 local yeni67 = 0
-for i = n0_67 + 1, #gosterilen do if gosterilen[i]._tur == "ConfirmBox" and gosterilen[i].text:find("1.3.36", 1, true) then yeni67 = yeni67 + 1 end end
+for i = n0_67 + 1, #gosterilen do if gosterilen[i]._tur == "ConfirmBox" and gosterilen[i].text:find("1.3.37", 1, true) then yeni67 = yeni67 + 1 end end
 kontrol(yeni67 == 0, "iki gün önce denetlendiyse sormadı")
 fm.settings:saveSetting("guncelleme_son_denetim", os.time() - 8 * 24 * 3600)
 local n1_67 = #gosterilen
 fm:onNetworkConnected(); fm2:onNetworkConnected(); calistir()
 local sorular = 0
-for i = n1_67 + 1, #gosterilen do if gosterilen[i]._tur == "ConfirmBox" and gosterilen[i].text:find("1.3.36", 1, true) then sorular = sorular + 1 end end
+for i = n1_67 + 1, #gosterilen do if gosterilen[i]._tur == "ConfirmBox" and gosterilen[i].text:find("1.3.37", 1, true) then sorular = sorular + 1 end end
 kontrol(sorular == 1, "bir hafta geçince bir kez sordu (iki örnek açıkken bile)")
 kontrol(son("ConfirmBox").cancel_text == "Sonra", "sormadan kurmuyor")
 fm.settings:saveSetting("guncelleme_son_denetim", os.time() - 8 * 24 * 3600)
@@ -4491,12 +4535,114 @@ p:alintiGoster({ id = "950", soz = "Tek satır testi.", kitap_id = walden77.kita
 local tv77 = son("TextViewer")
 local tekQr77 = nil
 for _, st in ipairs(tv77.buttons_table) do for _, bt in ipairs(st) do
-  if bt.text == "QR kodu (bu alıntı)" then tekQr77 = bt end
+  if bt.text == "Paylaş ›" then tekQr77 = bt end
 end end
-kontrol(tekQr77 ~= nil, "alıntı ekranında tek alıntı QR satırı")
+kontrol(tekQr77 ~= nil, "alıntı ekranında Paylaş satırı")
 tekQr77.callback()
+kontrol(son("ButtonDialog").title == "Nasıl paylaşılsın?", "varsayılan ayarda paylaşım biçimi sorulur")
+dugme(son("ButtonDialog"), "Metin (QR)").callback()
 calistir()
 kontrol(son("InputContainer") ~= nil, "tek alıntı QR'ı açıldı")
+end)()
+
+-- Görsel paylaşım: kart, geçici sunucu, indirme, 404, zaman aşımı, IP/port hataları ve Wi-Fi
+;(function()
+print("78) Görsel paylaşım: kart, geçici sunucu, indirme ve kapanış")
+os.execute("mkdir -p /tmp/cache")
+-- Gerçek soket daha önce yüklenmiş olabilir; bu bölümde adres taklidi (PAYLAS_IP) kullanılsın
+local gercekSocket78 = package.loaded["socket"]
+package.loaded["socket"] = package.preload["socket"]()
+local q78 ={ id = "960", soz = "Görsel paylaşım testi. " .. string.rep("Işıklı ılık çay, ", 30), kitap_id = "77", kitap_sayfasi = "7", zaman = 1700000000 }
+local function paylasimAyari(metin)
+  for _, it in ipairs(p:alintiGorunumMenusu()) do
+    if it.text == metin then it.callback() end
+  end
+end
+-- Sunucuya gelen isteği taklit eden istemci: yanıtı toplar, kapanışı kaydeder
+local function istemci78()
+  local gelen = { veri = "", kapandi = false }
+  gelen.client = {
+    send = function(_, veri, i) gelen.veri = gelen.veri .. veri:sub(i); return #veri end,
+    close = function() gelen.kapandi = true end,
+  }
+  return gelen
+end
+-- QR ekranına giden içeriği yakala (URL'yi ve kapanış geri çağrısını görmek için)
+local sonQr = nil
+local eskiQr = p.qrEkraniAc
+p.qrEkraniAc = function(self, parcalar, i, opts) sonQr = { parcalar = parcalar, opts = opts }; return eskiQr(self, parcalar, i, opts) end
+
+-- 1) Metin ayarı: Paylaş doğrudan metin QR'ına gider, soru sorulmaz
+paylasimAyari("Paylaşım: metin (QR)")
+p:alintiPaylas(q78); calistir()
+kontrol(sonQr and sonQr.parcalar[1]:find("Görsel paylaşım testi", 1, true) ~= nil, "metin ayarında metin QR'ı doğrudan açılır")
+local e1 = son("InputContainer"); if e1 then e1:onClose() end
+
+-- 2) Görsel ayarı: arka plan sorulur, kart yazılır, sunucu açılır, bağlantı QR olur
+paylasimAyari("Paylaşım: görsel")
+sonQr = nil; SON_PNG = false
+p:alintiPaylas(q78)
+kontrol(son("ButtonDialog").title == "Arka plan", "görsel ayarında arka plan sorulur")
+dugme(son("ButtonDialog"), "Koyu").callback()
+kontrol(SON_PNG and io.open(SON_PNG, "rb") ~= nil, "PNG kartı önbelleğe yazıldı")
+kontrol(PAYLAS_SUNUCU and PAYLAS_SUNUCU.started and PAYLAS_SUNUCU.opts.port == 8765, "geçici sunucu 8765'te açıldı")
+local url78 = sonQr and sonQr.parcalar[1] or ""
+local adres = url78:match("^http://192%.168%.1%.50:8765/(%x+%.png)$")
+kontrol(adres ~= nil, "QR içeriği cihaz adresi ve rastgele yol: " .. url78)
+kontrol(sonQr and sonQr.opts and sonQr.opts.kapandi ~= nil, "QR ekranı kapanınca paylaşım kapanır")
+
+-- 3) Doğru yol PNG'yi verir; sonra sunucu durur ve dosya silinir
+local dosya = SON_PNG
+local istek = istemci78()
+PAYLAS_SUNUCU.opts.receiveCallback("GET /" .. adres .. " HTTP/1.1\r\nHost: 192.168.1.50\r\n\r\n", istek.client)
+kontrol(istek.veri:find("HTTP/1.0 200 OK", 1, true) and istek.veri:find("Content-Type: image/png", 1, true)
+  and istek.veri:find("PNG-TEST", 1, true), "doğru yol PNG'yi döndürdü")
+kontrol(istek.kapandi, "yanıttan sonra bağlantı kapandı")
+kontrol(io.open(dosya, "rb") == nil, "indirilince PNG dosyası silindi")
+calistir()
+kontrol(not PAYLAS_SUNUCU.started and PAYLAS_DURDU >= 1, "sunucu indirmeden sonra durdu")
+kontrol(son("InfoMessage") and son("InfoMessage").text:find("indirildi", 1, true) ~= nil, "indirme bildirildi")
+local e2 = son("InputContainer"); if e2 then e2:onClose() end
+
+-- 4) Yanlış yol 404 verir; süre dolunca sunucu kapanır ve dosya silinir
+sonQr = nil; SON_PNG = false
+p:alintiGorselPaylas(q78, false)
+local dosya2 = SON_PNG
+local istek2 = istemci78()
+PAYLAS_SUNUCU.opts.receiveCallback("GET /yanlis.png HTTP/1.1\r\n\r\n", istek2.client)
+kontrol(istek2.veri:find("HTTP/1.0 404", 1, true) ~= nil and PAYLAS_SUNUCU.started and io.open(dosya2, "rb") ~= nil,
+  "yanlış yol 404 verdi, dosya ve sunucu yerinde")
+calistir()   -- 120 saniyelik zaman aşımı burada tetiklenir
+kontrol(io.open(dosya2, "rb") == nil and not PAYLAS_SUNUCU.started, "süre dolunca dosya silindi, sunucu durdu")
+kontrol(son("InfoMessage") and son("InfoMessage").text:find("süresi doldu", 1, true) ~= nil, "süre dolumu bildirildi")
+local e3 = son("InputContainer"); if e3 then e3:onClose() end
+
+-- 5) Cihaz adresi bulunamazsa anlaşılır mesaj; geçici dosya kalmaz
+PAYLAS_IP.ok = false
+SON_PNG = false
+p:alintiGorselPaylas(q78, true)
+kontrol(son("InfoMessage").text:find("ağ adresi", 1, true) ~= nil, "adres yoksa Wi-Fi uyarısı")
+kontrol(io.open(SON_PNG, "rb") == nil, "başarısız denemede dosya silindi")
+PAYLAS_IP.ok = true
+
+-- 6) Bütün portlar doluysa bildirilir
+PAYLAS_DOLU = { [8765] = true, [8766] = true, [8767] = true, [8768] = true, [8769] = true }
+p:alintiGorselPaylas(q78, true)
+kontrol(son("InfoMessage").text:find("başlatılamadı", 1, true) ~= nil, "portlar doluysa bildirilir")
+PAYLAS_DOLU = {}
+
+-- 7) Wi-Fi kapalıysa geçici açılır; paylaşım bitince tekrar kapanır
+network.online = false
+local acilan, kapanan = network.wifi_acildi, network.wifi_kapandi
+sonQr = nil
+p:alintiGorselPaylas(q78, true)
+kontrol(network.wifi_acildi == acilan + 1, "Wi-Fi kapalıyken geçici açıldı")
+sonQr.opts.kapandi()
+kontrol(network.wifi_kapandi == kapanan + 1, "paylaşım bitince Wi-Fi geri kapandı")
+calistir()
+
+p.qrEkraniAc = nil   -- sarmalayıcıyı kaldır
+package.loaded["socket"] = gercekSocket78
 end)()
 
 print(("\n%d hata"):format(hatalar))

@@ -3,6 +3,14 @@
 -- indirip boş bir ortamda okur, bu yüzden burada kod çalıştırılmaz.
 return {
     {
+        surum = "1.3.36",
+        maddeler = {
+            "Alıntı ekranında \"Paylaş ›\": metin (QR) ya da görsel. Ayarlardan seçilir ya da her seferinde sorulur.",
+            "Görsel: alıntıdan estetik bir PNG kartı üretilir (açık ya da koyu arka plan). Ekrandaki QR telefonda açılır ve görseli indirir; görsel QR'ın içinde değil, cihazın geçici bağlantısındadır.",
+            "Paylaşım bitince ya da bağlantı kapanınca geçici dosya silinir ve sunucu durur. Wi-Fi kapalıysa paylaşım için geçici açılır.",
+        },
+    },
+    {
         surum = "1.3.35",
         maddeler = {
             "Kayıtlı alıntılar: kitaba dokununca doğrudan alıntılar açılır. Kitap seçenekleri (Tüm alıntılar · QR) listenin başındaki ⋮ satırında.",
