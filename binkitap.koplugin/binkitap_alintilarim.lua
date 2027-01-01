@@ -21,6 +21,7 @@ local TextViewer = require("ui/widget/textviewer")
 local UIManager = require("ui/uimanager")
 local _ = require("gettext")
 local T = require("ffi/util").template
+local okLfs, lfs = pcall(require, "libs/libkoreader-lfs")
 
 local KIRPMA_BAYT = 400
 
@@ -119,6 +120,16 @@ local function favoriAlintilarI(d)
         if d.alintilar[kimlik] then liste[#liste + 1] = d.alintilar[kimlik] end
     end
     return liste
+end
+
+--- Dosya adı için güvenli metin: yol ayırıcılar ve denetim karakterleri çıkar, uzunluğu sınırla.
+local function dosyaAdi(s)
+    local t = tostring(s or "")
+    t = t:gsub("[/\\:%*%?\"<>|%c]", " ")
+    t = t:gsub("%s+", " "):gsub("^ ", ""):gsub(" $", "")
+    t = kisalt(t, 80):gsub("…$", "")
+    if t == "" then t = "kitap" end
+    return t
 end
 
 return function(BinKitap)
@@ -414,6 +425,57 @@ return function(BinKitap)
             secim("baslik", "ust", _("Bilgi satırı metnin üstünde")),
             secim("baslik", "alt", _("Bilgi satırı metnin altında")),
         }
+    end
+
+    --- Alıntıları kitap kitap metin dosyası olarak yazar. Klasör: ana klasördeki binkitap-alintilar.
+    function BinKitap:alintilariDisaAktar()
+        local d = depoAl()
+        local gruplar, sirali = {}, {}
+        for _kimlik, q in pairs(d.alintilar) do
+            local k = q.kitap_id or ""
+            if not gruplar[k] then
+                gruplar[k] = { kitap_id = k, adi = kitapAdi(d, k), alintilar = {} }
+                sirali[#sirali + 1] = gruplar[k]
+            end
+            table.insert(gruplar[k].alintilar, q)
+        end
+        if #sirali == 0 then
+            return UIManager:show(InfoMessage:new{ text = _("Dışa aktarılacak kayıt yok. Önce \"Alıntılarımı kaydet\"e dokun."), timeout = 6 })
+        end
+        local kok = (G_reader_settings and G_reader_settings:readSetting("home_dir")) or "/tmp"
+        local klasor = kok .. "/binkitap-alintilar"
+        if okLfs and lfs and lfs.attributes and lfs.attributes(klasor, "mode") ~= "directory" then
+            pcall(lfs.mkdir, klasor)
+        end
+        local kullanilan, yazilan, hatalar = {}, 0, 0
+        table.sort(sirali, function(a, b) return a.adi:lower() < b.adi:lower() end)
+        for _i, g in ipairs(sirali) do
+            table.sort(g.alintilar, idSirala)
+            local ad = dosyaAdi(g.adi)
+            if kullanilan[ad:lower()] then ad = ad .. " " .. g.kitap_id end
+            kullanilan[ad:lower()] = true
+            local satirlar = { g.adi, T(_("%1 alıntı · 1000Kitap"), #g.alintilar), "" }
+            for n, q in ipairs(g.alintilar) do
+                local bilgi = {}
+                if q.kitap_sayfasi and q.kitap_sayfasi ~= "" then bilgi[#bilgi + 1] = T(_("s. %1"), q.kitap_sayfasi) end
+                local tarih = zamanMetni(q.zaman)
+                if tarih then bilgi[#bilgi + 1] = tarih end
+                satirlar[#satirlar + 1] = n .. ". “" .. tostring(q.soz or "") .. "”"
+                if #bilgi > 0 then satirlar[#satirlar + 1] = "   " .. table.concat(bilgi, " · ") end
+                satirlar[#satirlar + 1] = ""
+            end
+            local f = io.open(klasor .. "/" .. ad .. ".txt", "w")
+            if f then
+                f:write(table.concat(satirlar, "\n"))
+                f:close()
+                yazilan = yazilan + 1
+            else
+                hatalar = hatalar + 1
+            end
+        end
+        local sonuc = T(_("%1 kitap dışa aktarıldı.\nKlasör: %2"), yazilan, klasor)
+        if hatalar > 0 then sonuc = sonuc .. "\n" .. T(_("%1 dosya yazılamadı."), hatalar) end
+        UIManager:show(InfoMessage:new{ text = sonuc, timeout = 12 })
     end
 
     --- Favori alıntılar: yalnızca bu cihazdaki favoriler, kitap adıyla.

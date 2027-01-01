@@ -3,6 +3,12 @@
 -- indirip boş bir ortamda okur, bu yüzden burada kod çalıştırılmaz.
 return {
     {
+        surum = "1.3.30",
+        maddeler = {
+            "Alıntıları dışa aktar: kayıtlı alıntılar kitap kitap, her kitap için bir metin dosyası olarak ana klasördeki binkitap-alintilar klasörüne yazılır.",
+        },
+    },
+    {
         surum = "1.3.29",
         maddeler = {
             "Alıntı ekranı yeniden düzenlendi: bilgi satırında kitap, sayfa ve tarih seçilebilir; bilgi satırı metnin üstünde ya da altında olabilir.",

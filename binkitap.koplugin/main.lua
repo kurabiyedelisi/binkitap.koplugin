@@ -3877,6 +3877,11 @@ function BinKitap:menuOgeleri()
         help_text = _("Alıntının tamamı ya da sadece başı, bilgi satırında neler görüneceği ve bilgi satırının yeri."),
         sub_item_table_func = function() return self:alintiGorunumMenusu() end,
     }
+    ogeler[#ogeler + 1] = {
+        text = _("Alıntıları dışa aktar (metin)"),
+        help_text = _("Kayıtlı alıntıları kitap kitap, her kitap için bir metin dosyası olarak ana klasöre yazar (binkitap-alintilar). Dosyaları USB ile ya da bulut üzerinden telefona taşıyabilirsin."),
+        callback = function() self:alintilariDisaAktar() end,
+    }
     BinKitap.grupla(ogeler, g_alinti, _("Alıntılar"))
     local g_gonderim = #ogeler
     ogeler[#ogeler + 1] = self:bekleyenlerMenuOgesi()
