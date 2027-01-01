@@ -395,13 +395,14 @@ for _, ad in ipairs({ "buttondialog", "confirmbox", "infomessage", "inputdialog"
     multiinputdialog = "MultiInputDialog", menu = "Menu", textviewer = "TextViewer" })[ad]
   package.preload["ui/widget/" .. ad] = function() return widget(tur) end
 end
+tamYenileme = 0   -- UIManager:setDirty("all", "full") sayısı (e-kağıt tam yenileme)
 package.preload["ui/uimanager"] = function()
   return {
-    show = function(_, w) gosterilen[#gosterilen + 1] = w end,
+    show = function(_, w, tip) if type(w) == "table" then w._gosterim = tip end; gosterilen[#gosterilen + 1] = w end,
     close = function(_, w) if w then w._kapandi = true end end,
     scheduleIn = function(_, s, f) zamanlanan[#zamanlanan + 1] = f end,
     unschedule = function(_, f) for i = #zamanlanan, 1, -1 do if zamanlanan[i] == f then table.remove(zamanlanan, i) end end end,
-    setDirty = function() end,
+    setDirty = function(_, w, tip) if w == "all" and tip == "full" then tamYenileme = tamYenileme + 1 end end,
     forceRePaint = function() end,
     askForRestart = function(_, m) gosterilen[#gosterilen + 1] = { _tur = "Restart", text = m } end,
   }
@@ -1235,13 +1236,13 @@ fm.settings:saveSetting("kitapliga_ekle", nil)
 do
 print("28) GitHub'dan güncelleme")
 local G = Plugin._guncelleme
-kontrol(Plugin.SURUM == "1.3.34", "sürüm _meta.lua'dan okundu: " .. tostring(Plugin.SURUM))
+kontrol(Plugin.SURUM == "1.3.35", "sürüm _meta.lua'dan okundu: " .. tostring(Plugin.SURUM))
 kontrol(G.dahaYeni("1.2.30", "1.2.9") and G.dahaYeni("1.3", "1.2.9") and not G.dahaYeni("1.3.22", "1.3.22")
   and not G.dahaYeni("1.3.21", "1.3.22"), "sürüm karşılaştırma sayıyla yapılıyor")
 local ayar_ogeleri = fm:ayarlarMenusu()
 local gun_oge = derinBul(ayar_ogeleri, function(o) return o.text and o.text:find("^Güncellemeleri denetle") end)
 local oto_oge = derinBul(ayar_ogeleri, function(o) return o.text == "Haftada bir kendiliğinden denetle" end)
-kontrol(gun_oge and gun_oge.text == "Güncellemeleri denetle (sürüm 1.3.34)" and oto_oge and oto_oge.checked_func(),
+kontrol(gun_oge and gun_oge.text == "Güncellemeleri denetle (sürüm 1.3.35)" and oto_oge and oto_oge.checked_func(),
   "ayarlarda denetle düğmesi ve varsayılan açık haftalık denetim")
 
 local DIZ = GERCEK .. "/binkitap.koplugin"
@@ -1249,7 +1250,7 @@ gercek_lfs.mkdir(GERCEK); gercek_lfs.mkdir(DIZ)
 local function yaz(yol, m) local h = assert(io.open(yol, "wb")); h:write(m); h:close() end
 local function oku(yol) local h = io.open(yol, "rb"); if not h then return nil end; local m = h:read("*a"); h:close(); return m end
 yaz(DIZ .. "/main.lua", "-- eski main\n")
-yaz(DIZ .. "/_meta.lua", 'return { version = "1.3.34" }\n')
+yaz(DIZ .. "/_meta.lua", 'return { version = "1.3.35" }\n')
 yaz(DIZ .. "/ayar.lua", 'return { oturum_kodu = "GIZLI" }\n')
 fm.path = DIZ
 
@@ -1279,25 +1280,25 @@ local function depoKur(surum, dosyalar, bozuk)
   GITHUB[listeAdres("main")] = encode(liste)
 end
 
-depoKur("1.3.34", { ["main.lua"] = "-- aynı\n" })
+depoKur("1.3.35", { ["main.lua"] = "-- aynı\n" })
 fm:guncellemeDenetle(false)
-kontrol(son("InfoMessage").text == "En son sürümü kullanıyorsun (1.3.34).", "güncel: " .. son("InfoMessage").text)
+kontrol(son("InfoMessage").text == "En son sürümü kullanıyorsun (1.3.35).", "güncel: " .. son("InfoMessage").text)
 kontrol(fm.settings:readSetting("guncelleme_son_denetim") == os.time(), "denetim zamanı kaydedildi")
 
 GITHUB[depo.ham .. "_meta.lua"] = 503
 fm:guncellemeDenetle(false)
 kontrol(son("InfoMessage").text:find("HTTP 503", 1, true) ~= nil, "hata gösterildi: " .. son("InfoMessage").text)
 
-depoKur("1.3.35", { ["main.lua"] = "-- yeni main\nreturn 1\n", ["binkitap_yeni.lua"] = "return {}\n", ["ayar.lua"] = "return { oturum_kodu = \"SIFIRLANDI\" }\n",
-  ["binkitap_yenilikler.lua"] = 'return { { surum = "1.3.35", maddeler = { "Yeni şey bir", "Yeni şey iki" } }, { surum = "1.3.34", maddeler = { "Eski şey" } } }\n' })
+depoKur("1.3.36", { ["main.lua"] = "-- yeni main\nreturn 1\n", ["binkitap_yeni.lua"] = "return {}\n", ["ayar.lua"] = "return { oturum_kodu = \"SIFIRLANDI\" }\n",
+  ["binkitap_yenilikler.lua"] = 'return { { surum = "1.3.36", maddeler = { "Yeni şey bir", "Yeni şey iki" } }, { surum = "1.3.35", maddeler = { "Eski şey" } } }\n' })
 fm:guncellemeDenetle(false)
 local gk = son("ConfirmBox")
-kontrol(gk and gk.text:find("yeni sürümü var: 1.3.35 (sendeki 1.3.34)", 1, true) ~= nil, "yeni sürüm soruldu")
+kontrol(gk and gk.text:find("yeni sürümü var: 1.3.36 (sendeki 1.3.35)", 1, true) ~= nil, "yeni sürüm soruldu")
 kontrol(gk.text:find("Yenilikler:\n• Yeni şey bir\n• Yeni şey iki", 1, true) and not gk.text:find("Eski şey", 1, true),
   "onay penceresinde yalnızca yeni sürümün notları: " .. gk.text:gsub("\n", " / "))
 gk.ok_callback()
 kontrol(oku(DIZ .. "/main.lua") == "-- yeni main\nreturn 1\n" and oku(DIZ .. "/binkitap_yeni.lua") == "return {}\n"
-  and oku(DIZ .. "/_meta.lua"):find("1.3.35", 1, true), "yeni dosyalar yerinde")
+  and oku(DIZ .. "/_meta.lua"):find("1.3.36", 1, true), "yeni dosyalar yerinde")
 kontrol(oku(DIZ .. "/ayar.lua") == 'return { oturum_kodu = "GIZLI" }\n', "ayar.lua'ya dokunulmadı")
 local ayar_istendi = false
 local sabit_indirme, dal_indirme = false, false
@@ -1310,69 +1311,69 @@ kontrol(sabit_indirme and not dal_indirme, "dosyalar commit'e sabit adresten ind
 kontrol(not ayar_istendi, "depodaki ayar.lua indirilmedi bile")
 kontrol(oku(DIZ .. "/.yedek/main.lua") == "-- eski main\n", "eski sürüm .yedek'te")
 kontrol(gercek_lfs.attributes(DIZ .. "/.guncelleme/main.lua", "mode") == nil, "geçici klasörde dosya kalmadı")
-kontrol(son("Restart") and son("Restart").text:find("1.3.35", 1, true), "yeniden başlatma istendi")
-kontrol(fm.settings:readSetting("guncelleme_kurulan") == "1.3.35", "kurulan sürüm kaydedildi")
+kontrol(son("Restart") and son("Restart").text:find("1.3.36", 1, true), "yeniden başlatma istendi")
+kontrol(fm.settings:readSetting("guncelleme_kurulan") == "1.3.36", "kurulan sürüm kaydedildi")
 fm:guncellemeDenetle(false)
-kontrol(son("InfoMessage").text:find("1.3.35 zaten indirildi", 1, true) ~= nil, "yeniden başlatmadan önce tekrar sormuyor")
+kontrol(son("InfoMessage").text:find("1.3.36 zaten indirildi", 1, true) ~= nil, "yeniden başlatmadan önce tekrar sormuyor")
 
 local once_main = oku(DIZ .. "/main.lua")
-depoKur("1.3.35", { ["main.lua"] = "bu lua değil (\n" })
-fm:guncellemeKur("1.3.35")
+depoKur("1.3.36", { ["main.lua"] = "bu lua değil (\n" })
+fm:guncellemeKur("1.3.36")
 kontrol(son("InfoMessage").text:find("main.lua bozuk", 1, true) and oku(DIZ .. "/main.lua") == once_main,
   "bozuk dosya: hiçbir şey değişmedi")
-depoKur("1.3.35", { ["main.lua"] = "return 2\n" }, { boyut = "main.lua" })
-fm:guncellemeKur("1.3.35")
+depoKur("1.3.36", { ["main.lua"] = "return 2\n" }, { boyut = "main.lua" })
+fm:guncellemeKur("1.3.36")
 kontrol(son("InfoMessage").text:find("main.lua tam inmedi", 1, true) and son("InfoMessage").text:find("birkaç dakika sonra", 1, true)
   and oku(DIZ .. "/main.lua") == once_main, "eksik indirme: hiçbir şey değişmedi")
-depoKur("1.3.35", { ["main.lua"] = "return 2\n", ["resimler"] = "x" }, { klasor = "resimler" })
-fm:guncellemeKur("1.3.35")
+depoKur("1.3.36", { ["main.lua"] = "return 2\n", ["resimler"] = "x" }, { klasor = "resimler" })
+fm:guncellemeKur("1.3.36")
 kontrol(son("InfoMessage").text:find("elle kurulmalı", 1, true) and oku(DIZ .. "/main.lua") == once_main,
   "yeni klasör içeren sürüm otomatik kurulmadı")
 
 -- yayından hemen sonra: dal adresleri (ham önbellek) hâlâ eski dosyaları veriyor
-depoKur("1.3.35", { ["main.lua"] = "return 24\n", ["binkitap_yenilikler.lua"] = 'return { { surum = "1.3.35", maddeler = { "Dört" } } }\n' })
-GITHUB[HAM .. "_meta.lua"] = 'return { version = "1.3.34" }\n'
+depoKur("1.3.36", { ["main.lua"] = "return 24\n", ["binkitap_yenilikler.lua"] = 'return { { surum = "1.3.36", maddeler = { "Dört" } } }\n' })
+GITHUB[HAM .. "_meta.lua"] = 'return { version = "1.3.35" }\n'
 GITHUB[HAM .. "main.lua"] = "-- yeni main\nreturn 1\n"
 GITHUB[HAM .. "binkitap_yenilikler.lua"] = 'return {}\n'
 fm.settings:delSetting("guncelleme_kurulan")
 fm:guncellemeDenetle(false)
 local bk = son("ConfirmBox")
-kontrol(bk and bk.text:find("yeni sürümü var: 1.3.35", 1, true) and bk.text:find("• Dört", 1, true),
+kontrol(bk and bk.text:find("yeni sürümü var: 1.3.36", 1, true) and bk.text:find("• Dört", 1, true),
   "bayat önbellekte bile yeni sürüm ve notları görüldü")
 bk.ok_callback()
-kontrol(oku(DIZ .. "/main.lua") == "return 24\n" and oku(DIZ .. "/_meta.lua"):find("1.3.35", 1, true),
+kontrol(oku(DIZ .. "/main.lua") == "return 24\n" and oku(DIZ .. "/_meta.lua"):find("1.3.36", 1, true),
   "bayat önbellek: commit'e sabit dosyalar kuruldu")
-kontrol(son("Restart") and son("Restart").text:find("1.3.35", 1, true), "bayat önbellek: kurulum tamamlandı")
+kontrol(son("Restart") and son("Restart").text:find("1.3.36", 1, true), "bayat önbellek: kurulum tamamlandı")
 once_main = oku(DIZ .. "/main.lua")
 
 -- commit bulunamazsa dal adreslerine düşer; eski dosyalarla karışık kurulum yapmaz
 GITHUB[REF] = 403
-GITHUB[HAM .. "_meta.lua"] = 'return { version = "1.3.34" }\n'
+GITHUB[HAM .. "_meta.lua"] = 'return { version = "1.3.35" }\n'
 GITHUB[listeAdres("main")] = encode({ { type = "file", name = "_meta.lua", size = #GITHUB[HAM .. "_meta.lua"] },
   { type = "file", name = "main.lua", size = #GITHUB[HAM .. "main.lua"] } })
-fm:guncellemeKur("1.3.35")
+fm:guncellemeKur("1.3.36")
 kontrol(son("InfoMessage").text:find("henüz yeni sürümün dosyalarını vermiyor", 1, true) and oku(DIZ .. "/main.lua") == once_main,
   "dal adresi eski sürümü verince kurulum yapılmadı")
-depoKur("1.3.35", { ["main.lua"] = "return 25\n" })
+depoKur("1.3.36", { ["main.lua"] = "return 25\n" })
 GITHUB[REF] = 404
-fm:guncellemeKur("1.3.35")
+fm:guncellemeKur("1.3.36")
 kontrol(oku(DIZ .. "/main.lua") == "return 25\n", "commit bulunamayınca dal adresleriyle kuruldu")
 fm.settings:delSetting("guncelleme_kurulan")
 
 -- haftalık sessiz denetim
-depoKur("1.3.35", { ["main.lua"] = "return 3\n" })
+depoKur("1.3.36", { ["main.lua"] = "return 3\n" })
 fm.settings:saveSetting("guncelleme_son_denetim", os.time() - 2 * 24 * 3600)
 -- yalnızca bu adımdan sonra açılan kutulara bak (önceki bölümlerin kutusu kalabilir)
 local n0_67 = #gosterilen
 fm:onNetworkConnected(); calistir()
 local yeni67 = 0
-for i = n0_67 + 1, #gosterilen do if gosterilen[i]._tur == "ConfirmBox" and gosterilen[i].text:find("1.3.35", 1, true) then yeni67 = yeni67 + 1 end end
+for i = n0_67 + 1, #gosterilen do if gosterilen[i]._tur == "ConfirmBox" and gosterilen[i].text:find("1.3.36", 1, true) then yeni67 = yeni67 + 1 end end
 kontrol(yeni67 == 0, "iki gün önce denetlendiyse sormadı")
 fm.settings:saveSetting("guncelleme_son_denetim", os.time() - 8 * 24 * 3600)
 local n1_67 = #gosterilen
 fm:onNetworkConnected(); fm2:onNetworkConnected(); calistir()
 local sorular = 0
-for i = n1_67 + 1, #gosterilen do if gosterilen[i]._tur == "ConfirmBox" and gosterilen[i].text:find("1.3.35", 1, true) then sorular = sorular + 1 end end
+for i = n1_67 + 1, #gosterilen do if gosterilen[i]._tur == "ConfirmBox" and gosterilen[i].text:find("1.3.36", 1, true) then sorular = sorular + 1 end end
 kontrol(sorular == 1, "bir hafta geçince bir kez sordu (iki örnek açıkken bile)")
 kontrol(son("ConfirmBox").cancel_text == "Sonra", "sormadan kurmuyor")
 fm.settings:saveSetting("guncelleme_son_denetim", os.time() - 8 * 24 * 3600)
@@ -4255,10 +4256,10 @@ kontrol(kitap_menu and #kitap_menu.item_table == 3 and istek73 == 0, "kitap list
 local walden = derinBul(kitap_menu.item_table, function(o) return o.text == "Walden" end)
 kontrol(walden and walden.mandatory == "1", "Walden: 1 alıntı")
 kitap_menu.onMenuSelect(kitap_menu, walden)
-son("ButtonDialog").buttons[1][1].callback()
 local alinti_menu = son("Menu")
-kontrol(#alinti_menu.item_table == 1 and alinti_menu.item_table[1].kayit.id == "501", "kitabın alıntısı listelendi")
-alinti_menu.onMenuSelect(alinti_menu, alinti_menu.item_table[1])
+kontrol(#alinti_menu.item_table == 2 and alinti_menu.item_table[1].secenek and alinti_menu.item_table[2].kayit.id == "501",
+  "kitaba dokununca doğrudan alıntılar listelendi; başta ⋮ satırı")
+alinti_menu.onMenuSelect(alinti_menu, alinti_menu.item_table[2])
 local ekran73 = son("TextViewer")
 kontrol(ekran73 and ekran73.text:find("Birinci alıntı", 1, true) and ekran73.text:find("s. 12", 1, true) and ekran73.title == "Walden",
   "alıntı ayrı ekranda açıldı")
@@ -4268,7 +4269,7 @@ local kapat73 = son("TextViewer").buttons_table
 local kapatDugme73 = nil
 for _, st in ipairs(kapat73) do for _, bt in ipairs(st) do if bt.text == "Kapat" then kapatDugme73 = bt end end end
 kapatDugme73.callback()
-kontrol(alinti_menu.item_table[1].mandatory == "★", "kapanınca listede yıldız çıktı")
+kontrol(alinti_menu.item_table[2].mandatory == "★", "kapanınca listede yıldız çıktı")
 
 -- favoriler: kitap adıyla, çıkarınca liste boşalır
 p:favoriAlintilar(); calistir()
@@ -4329,11 +4330,10 @@ end
 p:kayitliKitaplar(); calistir()
 local km74 = son("Menu")
 km74.onMenuSelect(km74, derinBul(km74.item_table, function(o) return o.text == "Walden" end))
-son("ButtonDialog").buttons[1][1].callback()
 local am74 = son("Menu")
-kontrol(#am74.item_table == 3 and am74.item_table[1].kayit.id == "703", "en yeni alıntı önce")
+kontrol(#am74.item_table == 4 and am74.item_table[1].secenek and am74.item_table[2].kayit.id == "703", "en yeni alıntı önce (başta ⋮ satırı)")
 
-am74.onMenuSelect(am74, am74.item_table[1])
+am74.onMenuSelect(am74, am74.item_table[2])
 local e74 = son("TextViewer")
 kontrol(e74.title:find("1/3", 1, true) ~= nil, "başlıkta konum: " .. e74.title)
 derinBul(e74.buttons_table[2], function(b) return b.text == "Sonraki ▶" end).callback()
@@ -4341,7 +4341,7 @@ e74 = son("TextViewer")
 kontrol(e74.title:find("2/3", 1, true) and e74.text:find("SONU", 1, true), "sonraki alıntıya geçildi, uzun metin tamamıyla")
 
 gorunumAyari74("Sadece başı (devamı düğmeyle)")
-am74.onMenuSelect(am74, am74.item_table[2])
+am74.onMenuSelect(am74, am74.item_table[3])
 e74 = son("TextViewer")
 kontrol(not e74.text:find("SONU", 1, true) and e74.text:find("…", 1, true), "sadece başı: uzun alıntı kırpıldı")
 local tamDugme74 = nil
@@ -4350,7 +4350,7 @@ tamDugme74.callback()
 kontrol(son("TextViewer").text:find("SONU", 1, true) ~= nil, "Tamamını göster: tam metin")
 
 gorunumAyari74("Bilgi satırı metnin altında")
-am74.onMenuSelect(am74, am74.item_table[3])
+am74.onMenuSelect(am74, am74.item_table[4])
 e74 = son("TextViewer")
 kontrol(e74.text:find("“Kısa bir alıntı”", 1, true) and e74.text:find("— Walden · s. 5", 1, true), "bilgi satırı altta")
 
@@ -4438,6 +4438,7 @@ calistir()
 local e76 = son("InputContainer")
 local im76 = son("InfoMessage")
 kontrol(e76 ~= nil and not (im76 and im76.text and im76.text:find("gösterilemedi", 1, true)), "QR ekranı açıldı")
+kontrol(e76._gosterim == "full", "QR ekranı tam yenilemeyle açıldı (e-kağıtta eski görüntü kalmaz)")
 local img76 = icerdeBulF(e76, function(x) return x._tur == "ImageWidget" end)
 kontrol(img76 and img76.image and img76.image.boyali > 0, "QR bitmap'i modülleriyle çizildi")
 
@@ -4454,11 +4455,14 @@ for _, satir in ipairs(bt76 and bt76.buttons or {}) do
   for _, b in ipairs(satir) do if b.text == "Sonraki ▶" then sonrakiDugme = b end end
 end
 kontrol(sonrakiDugme ~= nil, "çok parçalı QR'da Sonraki düğmesi")
+local yen76 = tamYenileme
 if sonrakiDugme then sonrakiDugme.callback() end
 calistir()
 local e76c = son("InputContainer")
 local baslik76c = icerdeBulF(e76c, function(x) return x._tur == "TextBoxWidget" and type(x.text) == "string" and x.text:find("Alıntı QR · 2/", 1, true) end)
 kontrol(baslik76c ~= nil, "Sonraki ile ikinci QR parçası açıldı")
+kontrol(e76b._kapandi and e76c ~= e76b and e76c._gosterim == "full", "önceki QR kapandı, yeni parça tam yenilemeyle açıldı")
+kontrol(tamYenileme > yen76, "parça geçişinde tam yenileme istendi")
 end)()
 
 -- Kitap seçenekleri, kitabın tüm alıntılarının QR'ı ve tek alıntı QR satırı
@@ -4468,6 +4472,9 @@ p:kayitliKitaplar(); calistir()
 local km77 = son("Menu")
 local walden77 = derinBul(km77.item_table, function(o) return o.text == "Walden" end)
 km77.onMenuSelect(km77, walden77)
+local lm77 = son("Menu")
+kontrol(lm77.item_table[1].secenek and lm77.item_table[1].text:find("⋮", 1, true) ~= nil, "kitaba dokununca liste açılır, başta ⋮ satırı")
+lm77.onMenuSelect(lm77, lm77.item_table[1])
 local sd77 = son("ButtonDialog")
 local kitapQr77 = nil
 for _, st in ipairs(sd77.buttons) do for _, bt in ipairs(st) do

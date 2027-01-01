@@ -3,6 +3,14 @@
 -- indirip boş bir ortamda okur, bu yüzden burada kod çalıştırılmaz.
 return {
     {
+        surum = "1.3.35",
+        maddeler = {
+            "Kayıtlı alıntılar: kitaba dokununca doğrudan alıntılar açılır. Kitap seçenekleri (Tüm alıntılar · QR) listenin başındaki ⋮ satırında.",
+            "QR ekranı e-kağıtta tam yenilenir: açılınca, parçalar arasında geçerken ve kapanınca eski görüntü kalmaz; uyku/uyandırma gerekmez.",
+            "QR kapanınca görüntüsü bellekten bırakılır.",
+        },
+    },
+    {
         surum = "1.3.34",
         maddeler = {
             "Kayıtlı alıntılarım: bir kitaba dokununca \"Alıntıları listele\" ya da \"Tüm alıntılar · QR\" seçilir. Tüm alıntılar sayfa sırasıyla QR parçalarına bölünür.",

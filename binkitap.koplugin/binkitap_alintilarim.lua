@@ -271,7 +271,7 @@ return function(BinKitap)
             is_borderless = true,
             is_popout = false,
             onMenuSelect = function(_m, item)
-                self:kitapSecenekleri(item.text, item.kitap_id)
+                self:alintiListesi(item.text, function(dd) return kitapinAlintilari(dd, item.kitap_id) end, false, item.kitap_id)
                 return true
             end,
             close_callback = function() UIManager:close(menu) end,
@@ -280,13 +280,17 @@ return function(BinKitap)
     end
 
     --- Alıntı listesi. secici(depo) kayıtları döndürür; kitapGoster: her satırda kitap adı yazılsın mı.
-    function BinKitap:alintiListesi(baslik, secici, kitapGoster)
+    --- kitapId verilirse listenin başında ⋮ satırı olur: kitap seçenekleri (QR) oradan açılır.
+    function BinKitap:alintiListesi(baslik, secici, kitapGoster, kitapId)
         local menu
         local function ogeler()
             local d = depoAl()
             local liste = secici(d)
             table.sort(liste, idSirala)
             local items = {}
+            if kitapId then
+                items[#items + 1] = { text = "⋮  " .. _("Kitap seçenekleri · QR"), secenek = true }
+            end
             for _i, q in ipairs(liste) do
                 local onek = kitapGoster and (kitapAdi(d, q.kitap_id) .. " · ") or ""
                 items[#items + 1] = {
@@ -308,11 +312,17 @@ return function(BinKitap)
             is_borderless = true,
             is_popout = false,
             onMenuSelect = function(_m, item)
+                if item.secenek then
+                    self:kitapSecenekleri(baslik, kitapId)
+                    return true
+                end
                 -- Sıradaki alıntılar da listede olsun ki ekrandan önceki/sonraki ile gezilebilsin.
                 local liste, indeks = {}, 1
-                for i, it in ipairs(menu.item_table) do
-                    liste[i] = it.kayit
-                    if it == item then indeks = i end
+                for _i, it in ipairs(menu.item_table) do
+                    if it.kayit then
+                        liste[#liste + 1] = it.kayit
+                        if it == item then indeks = #liste end
+                    end
                 end
                 self:alintiGoster(item.kayit, function()
                     if menu then menu:switchItemTable(baslik, (ogeler())) end
@@ -324,7 +334,7 @@ return function(BinKitap)
         UIManager:show(menu)
     end
 
-    --- Kayıtlı bir kitap seçilince: alıntı listesi ya da kitabın tüm alıntılarının QR'ı.
+    --- Kitap seçenekleri (listenin başındaki ⋮): kitabın tüm alıntılarının QR'ı.
     function BinKitap:kitapSecenekleri(adi, kitapId)
         local d = depoAl()
         local sayi = #kitapinAlintilari(d, kitapId)
@@ -333,10 +343,6 @@ return function(BinKitap)
         dlg = ButtonDialog:new{
             title = adi,
             buttons = {
-                { { text = _("Alıntıları listele"), callback = function()
-                    kapat()
-                    self:alintiListesi(adi, function(dd) return kitapinAlintilari(dd, kitapId) end, false)
-                end } },
                 { { text = T(_("Tüm alıntılar · QR (%1 alıntı)"), sayi), callback = function()
                     kapat()
                     self:kitapQrGoster(kitapId)
@@ -483,7 +489,9 @@ return function(BinKitap)
         end)
     end
 
+    --- Ekran tam yenilenerek (flaş) çizilir: e-kağıtta kısmi yenileme eski QR'ın izini bırakır, QR okunmaz ya da yanlış görünür.
     function BinKitap:qrEkraniCiz(parcalar, i)
+        local bb
         local ok, hata = pcall(function()
             local Blitbuffer = require("ffi/blitbuffer")
             local ButtonTable = require("ui/widget/buttontable")
@@ -509,7 +517,7 @@ return function(BinKitap)
             local N = kod.boyut + 8                      -- 4 modüllük sessiz alan her yanda
             local px = math.max(1, math.floor(kenar / N))
             local boy = N * px
-            local bb = Blitbuffer.new(boy, boy, Blitbuffer.TYPE_BB8)
+            bb = Blitbuffer.new(boy, boy, Blitbuffer.TYPE_BB8)
             bb:fill(Blitbuffer.COLOR_WHITE)
             for r = 0, kod.boyut - 1 do
                 for c = 0, kod.boyut - 1 do
@@ -519,9 +527,16 @@ return function(BinKitap)
                 end
             end
 
-            local ekran
-            local function gecis(j)
+            -- Ekran, düğmeler oluşmadan önce kurulur ki düğmeler doğru ekrana bağlansın.
+            local ekran = InputContainer:new{ covers_fullscreen = true, dimen = Geom:new{ x = 0, y = 0, w = W, h = H } }
+            local function kapat()
                 UIManager:close(ekran)
+                if bb and bb.free then bb:free() end
+                bb = nil
+                UIManager:setDirty("all", "full")
+            end
+            local function gecis(j)
+                kapat()
                 self:qrEkraniAc(parcalar, j)
             end
             local coklu = #parcalar > 1
@@ -536,31 +551,31 @@ return function(BinKitap)
                 if i < #parcalar then gezi[#gezi + 1] = { text = _("Sonraki ▶"), callback = function() gecis(i + 1) end } end
                 satirlar[#satirlar + 1] = gezi
             end
-            satirlar[#satirlar + 1] = { { text = _("Kapat"), callback = function() UIManager:close(ekran) end } }
+            satirlar[#satirlar + 1] = { { text = _("Kapat"), callback = kapat } }
 
             local grup = VerticalGroup:new{
                 align = "center",
                 TextBoxWidget:new{ text = baslik, face = Font:getFace("cfont", 18), width = W - 2 * ic, alignment = "center" },
                 CenterContainer:new{
                     dimen = Geom:new{ w = W - 2 * ic, h = boy },
-                    ImageWidget:new{ image = bb, width = boy, height = boy, scale_factor = 0 },
+                    -- Bitmap'in sahibi bu ekran: kapanınca kapat() serbest bırakır, ImageWidget ikinci kez bırakmaz.
+                    ImageWidget:new{ image = bb, width = boy, height = boy, scale_factor = 0, image_disposable = false },
                 },
                 TextBoxWidget:new{ text = ipucu, face = Font:getFace("cfont", 14), width = W - 2 * ic, alignment = "center" },
                 ButtonTable:new{ width = W - 2 * ic, buttons = satirlar, zero_sep = true, show_parent = ekran },
             }
 
-            ekran = InputContainer:new{ covers_fullscreen = true, dimen = Geom:new{ x = 0, y = 0, w = W, h = H } }
             ekran[1] = FrameContainer:new{
                 width = W, height = H, background = Blitbuffer.COLOR_WHITE, bordersize = 0, padding = ic, grup,
             }
             function ekran:onClose()
-                UIManager:close(self)
+                kapat()
                 return true
             end
             if Device:hasKeys() and Device.input and Device.input.group then
                 ekran.key_events = { Close = { { Device.input.group.Back } } }
             end
-            UIManager:show(ekran)
+            UIManager:show(ekran, "full")
         end)
         if not ok then
             UIManager:show(InfoMessage:new{ text = T(_("QR gösterilemedi: %1"), tostring(hata)), timeout = 8 })
