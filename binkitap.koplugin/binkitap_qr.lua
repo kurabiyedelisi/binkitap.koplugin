@@ -318,46 +318,49 @@ local function maskeliKopya(ham, pozlar, n, v, mk)
     return m
 end
 
--- Maske değerlendirmesi: satır/sütun uzun koşular, 2x2 bloklar, bulucu benzeri örüntüler, koyu oranı.
+-- Maske değerlendirmesi (ISO 18004 ceza puanı). Düz dizi indeksleriyle çalışır;
+-- satır/sütun için tablo ayrılmaz. Kurallar: uzun koşular, 2x2 bloklar, bulucu benzeri örüntüler, koyu oranı.
 local function ceza(m, n)
     local puan = 0
-    local function g(r, c) return m[r * n + c + 1] end
-    local function hatCezasi(hat)
-        local p, kosu = 0, 1
-        for b = 2, n + 1 do
-            if b <= n and hat[b] == hat[b - 1] then
-                kosu = kosu + 1
-            else
-                if kosu >= 5 then p = p + 3 + (kosu - 5) end
-                kosu = 1
+    -- Kural 1 ve 3: satırlar (adim = 1) ve sütunlar (adim = n)
+    for yon = 0, 1 do
+        local adim = yon == 0 and 1 or n
+        for a = 0, n - 1 do
+            local taban = yon == 0 and (a * n + 1) or (a + 1)
+            local onceki, kosu = m[taban], 1
+            for b = 1, n - 1 do
+                local d = m[taban + b * adim]
+                if d == onceki then
+                    kosu = kosu + 1
+                else
+                    if kosu >= 5 then puan = puan + 3 + (kosu - 5) end
+                    kosu = 1
+                    onceki = d
+                end
+            end
+            if kosu >= 5 then puan = puan + 3 + (kosu - 5) end
+            for b = 0, n - 11 do
+                local p1ok, p2ok = true, true
+                for k = 0, 10 do
+                    local d = m[taban + (b + k) * adim]
+                    if d ~= P1[k + 1] then p1ok = false end
+                    if d ~= P2[k + 1] then p2ok = false end
+                    if not p1ok and not p2ok then break end
+                end
+                if p1ok or p2ok then puan = puan + 40 end
             end
         end
-        for b = 1, n - 10 do
-            local p1, p2 = true, true
-            for k = 1, 11 do
-                if hat[b + k - 1] ~= P1[k] then p1 = false end
-                if hat[b + k - 1] ~= P2[k] then p2 = false end
-            end
-            if p1 or p2 then p = p + 40 end
-        end
-        return p
     end
-    for r = 0, n - 1 do
-        local hat = {}
-        for c = 0, n - 1 do hat[c + 1] = g(r, c) end
-        puan = puan + hatCezasi(hat)
-    end
-    for c = 0, n - 1 do
-        local hat = {}
-        for r = 0, n - 1 do hat[r + 1] = g(r, c) end
-        puan = puan + hatCezasi(hat)
-    end
+    -- Kural 2: aynı renkli 2x2 bloklar
     for r = 0, n - 2 do
+        local taban = r * n + 1
         for c = 0, n - 2 do
-            local d = g(r, c)
-            if d == g(r, c + 1) and d == g(r + 1, c) and d == g(r + 1, c + 1) then puan = puan + 3 end
+            local i = taban + c
+            local d = m[i]
+            if d == m[i + 1] and d == m[i + n] and d == m[i + n + 1] then puan = puan + 3 end
         end
     end
+    -- Kural 4: koyu oranı
     local koyu = 0
     for i = 1, n * n do koyu = koyu + m[i] end
     local sapma = math.abs(koyu * 100 / (n * n) - 50)

@@ -3,6 +3,12 @@
 -- indirip boş bir ortamda okur, bu yüzden burada kod çalıştırılmaz.
 return {
     {
+        surum = "1.3.33",
+        maddeler = {
+            "QR kodu daha hızlı üretilir; üretim sırasında \"QR hazırlanıyor…\" gösterilir, ekran donmuş görünmez.",
+        },
+    },
+    {
         surum = "1.3.32",
         maddeler = {
             "1000Kitap ekranı sadeleştirildi: okuma kartında en sık kullanılanlar üstte, ikincil işler \"Daha fazla ›\" menüsünde.",

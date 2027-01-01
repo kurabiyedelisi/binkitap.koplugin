@@ -411,7 +411,17 @@ return function(BinKitap)
 
     --- QR ekranı: parcalar[i] QR olarak gösterilir. Telefonun kamerası okuyunca metni gösterir;
     --- sunucu ya da ağ gerekmez. Kapat ya da geri tuşu alıntı ekranına döner.
+    --- Üretim ağır olabilir: önce bilgi gösterilir, iş bir sonraki çizim turunda yapılır; ekran donmuş görünmez.
     function BinKitap:qrEkraniAc(parcalar, i)
+        local bilgi = InfoMessage:new{ text = _("QR hazırlanıyor…") }
+        UIManager:show(bilgi)
+        UIManager:scheduleIn(0.1, function()
+            UIManager:close(bilgi)
+            self:qrEkraniCiz(parcalar, i)
+        end)
+    end
+
+    function BinKitap:qrEkraniCiz(parcalar, i)
         local ok, hata = pcall(function()
             local Blitbuffer = require("ffi/blitbuffer")
             local ButtonTable = require("ui/widget/buttontable")
