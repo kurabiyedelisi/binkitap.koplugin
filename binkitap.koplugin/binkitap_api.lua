@@ -638,6 +638,7 @@ function Api:okurAlintilari(kadi, sayfalama_bilgisi, kitap_id)
                 liste[#liste + 1] = {
                     soz = soz,
                     kitap_id = ham and yazi(ham.kitapid) or "",
+                    kitap_sayfasi = ham and yazi(ham.sayfa) or "",
                     id = yazi(o.id), -- silmek için (sitenin kullandığı kimlik)
                     -- hangisi önce: kimlikler zamanla artar; varsa zaman da
                     zaman = tonumber(o.tarihsaatTime) or tonumber(o.siralamaTime)

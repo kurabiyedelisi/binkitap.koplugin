@@ -3,6 +3,13 @@
 -- indirip boş bir ortamda okur, bu yüzden burada kod çalıştırılmaz.
 return {
     {
+        surum = "1.3.28",
+        maddeler = {
+            "Alıntılarımı kaydet: profilindeki alıntılar ve kitap adları cihaza kaydedilir. Kayıtlı alıntılara kitap kitap, internet olmadan bakılır.",
+            "Alıntılar favoriye eklenir ve her biri ayrı bir ekranda açılır. Favoriler yalnızca bu cihazda tutulur.",
+        },
+    },
+    {
         surum = "1.3.27",
         maddeler = {
             "Alıntı silme artık yalnızca kutuya \"sil\" yazıp Sil'e basınca başlar; sayfa tuşuyla ya da yanlışlıkla silinmez. Silme penceresindeki tanı satırları kaldırıldı.",

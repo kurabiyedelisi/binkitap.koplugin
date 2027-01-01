@@ -3856,6 +3856,22 @@ function BinKitap:menuOgeleri()
         enabled_func = function() return Api:kimlikVar() end,
         callback = function() self:yinelenenAlintilar() end,
     }
+    ogeler[#ogeler + 1] = {
+        text = _("Alıntılarımı kaydet"),
+        help_text = _("Profilindeki alıntıları ve kitap adlarını bu cihaza kaydeder; sonra internet olmadan da bakabilirsin. Yeniden kaydetmek kaydı günceller."),
+        enabled_func = function() return Api:kimlikVar() end,
+        callback = function() self:alintilariniKaydet() end,
+    }
+    ogeler[#ogeler + 1] = {
+        text = _("Kayıtlı alıntılarım"),
+        help_text = _("Kayıtlı alıntılara kitap kitap bakarsın; dokununca alıntı ayrı bir ekranda açılır. İnternet gerekmez."),
+        callback = function() self:kayitliKitaplar() end,
+    }
+    ogeler[#ogeler + 1] = {
+        text = _("Favori alıntılarım"),
+        help_text = _("Favoriye eklediğin alıntılar. Yalnızca bu cihazda tutulur."),
+        callback = function() self:favoriAlintilar() end,
+    }
     BinKitap.grupla(ogeler, g_alinti, _("Alıntılar"))
     local g_gonderim = #ogeler
     ogeler[#ogeler + 1] = self:bekleyenlerMenuOgesi()
@@ -3885,6 +3901,7 @@ yukle("binkitap_aktar")(BinKitap)
 yukle("binkitap_durum")(BinKitap)
 yukle("binkitap_ekran")(BinKitap)
 yukle("binkitap_yineleme")(BinKitap)
+yukle("binkitap_alintilarim")(BinKitap)
 -- Kobo Senkron yüklenemezse (ör. eksik dosya) 1000Kitap onsuz çalışır
 do
     local ok, hata = pcall(function() yukle("binkitap_kobo")(BinKitap) end)
