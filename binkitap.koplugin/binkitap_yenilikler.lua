@@ -3,6 +3,13 @@
 -- indirip boş bir ortamda okur, bu yüzden burada kod çalıştırılmaz.
 return {
     {
+        surum = "1.3.31",
+        maddeler = {
+            "Alıntı ekranında QR kodu: metin telefonun kamerasıyla okunduğunda telefonda görünür. Sunucu ya da ağ gerekmez.",
+            "Uzun alıntılar birkaç QR'a bölünür; parçalar Önceki ve Sonraki düğmeleriyle sırayla gösterilir.",
+        },
+    },
+    {
         surum = "1.3.30",
         maddeler = {
             "Alıntıları dışa aktar: kayıtlı alıntılar kitap kitap, her kitap için bir metin dosyası olarak ana klasördeki binkitap-alintilar klasörüne yazılır.",

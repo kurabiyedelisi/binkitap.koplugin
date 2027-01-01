@@ -361,6 +361,7 @@ return function(BinKitap)
 
         local satirlar = { {
             { text = favori and _("★ Favoriden çıkar") or _("☆ Favoriye ekle"), callback = favoriDegis },
+            { text = _("QR kodu"), callback = function() self:alintiQrGoster(q) end },
         } }
         if liste and #liste > 1 and indeks then
             local gezi = {}
@@ -389,6 +390,109 @@ return function(BinKitap)
             close_callback = kapandi,
         }
         UIManager:show(ekran)
+    end
+
+    --- QR için metin: söz ve kaynak (kitap, sayfa). Telefonda düz metin olarak görünür.
+    local function qrMetni(d, q)
+        local kaynak = kitapAdi(d, q.kitap_id)
+        if q.kitap_sayfasi and q.kitap_sayfasi ~= "" then
+            kaynak = kaynak .. T(_(", s. %1"), q.kitap_sayfasi)
+        end
+        return tostring(q.soz or "") .. "\n\n— " .. kaynak
+    end
+
+    --- Alıntı QR'ı. Uzun metin birkaç parçaya bölünür; her parça ayrı bir QR olur.
+    function BinKitap:alintiQrGoster(q)
+        if not BinKitap.Qr then
+            return UIManager:show(InfoMessage:new{ text = _("QR modülü yüklenemedi."), timeout = 6 })
+        end
+        self:qrEkraniAc(BinKitap.Qr.parcala(qrMetni(depoAl(), q)), 1)
+    end
+
+    --- QR ekranı: parcalar[i] QR olarak gösterilir. Telefonun kamerası okuyunca metni gösterir;
+    --- sunucu ya da ağ gerekmez. Kapat ya da geri tuşu alıntı ekranına döner.
+    function BinKitap:qrEkraniAc(parcalar, i)
+        local ok, hata = pcall(function()
+            local Blitbuffer = require("ffi/blitbuffer")
+            local ButtonTable = require("ui/widget/buttontable")
+            local CenterContainer = require("ui/widget/container/centercontainer")
+            local Device = require("device")
+            local FrameContainer = require("ui/widget/container/framecontainer")
+            local Font = require("ui/font")
+            local Geom = require("ui/geometry")
+            local ImageWidget = require("ui/widget/imagewidget")
+            local InputContainer = require("ui/widget/container/inputcontainer")
+            local Size = require("ui/size")
+            local TextBoxWidget = require("ui/widget/textboxwidget")
+            local VerticalGroup = require("ui/widget/verticalgroup")
+            local Screen = Device.screen
+
+            local kod = BinKitap.Qr.kodla(parcalar[i])
+            if not kod then
+                return UIManager:show(InfoMessage:new{ text = _("Bu metin QR'a sığmadı."), timeout = 6 })
+            end
+            local W, H = Screen:getWidth(), Screen:getHeight()
+            local ic = Size.padding.large
+            local kenar = math.floor(math.min(W, H) * 0.8)
+            local N = kod.boyut + 8                      -- 4 modüllük sessiz alan her yanda
+            local px = math.max(1, math.floor(kenar / N))
+            local boy = N * px
+            local bb = Blitbuffer.new(boy, boy, Blitbuffer.TYPE_BB8)
+            bb:fill(Blitbuffer.COLOR_WHITE)
+            for r = 0, kod.boyut - 1 do
+                for c = 0, kod.boyut - 1 do
+                    if kod.modul[r * kod.boyut + c + 1] == 1 then
+                        bb:paintRect((c + 4) * px, (r + 4) * px, px, px, Blitbuffer.COLOR_BLACK)
+                    end
+                end
+            end
+
+            local ekran
+            local function gecis(j)
+                UIManager:close(ekran)
+                self:qrEkraniAc(parcalar, j)
+            end
+            local coklu = #parcalar > 1
+            local baslik = coklu and T(_("Alıntı QR · %1/%2"), i, #parcalar) or _("Alıntı QR")
+            local ipucu = _("Telefonun kamerasıyla okut. Kamera metni gösterir; kopyalayıp kullanabilirsin.")
+            if coklu then ipucu = ipucu .. "\n" .. _("Parçaları sırayla okut.") end
+
+            local satirlar = {}
+            if coklu then
+                local gezi = {}
+                if i > 1 then gezi[#gezi + 1] = { text = _("◀ Önceki"), callback = function() gecis(i - 1) end } end
+                if i < #parcalar then gezi[#gezi + 1] = { text = _("Sonraki ▶"), callback = function() gecis(i + 1) end } end
+                satirlar[#satirlar + 1] = gezi
+            end
+            satirlar[#satirlar + 1] = { { text = _("Kapat"), callback = function() UIManager:close(ekran) end } }
+
+            local grup = VerticalGroup:new{
+                align = "center",
+                TextBoxWidget:new{ text = baslik, face = Font:getFace("cfont", 18), width = W - 2 * ic, alignment = "center" },
+                CenterContainer:new{
+                    dimen = Geom:new{ w = W - 2 * ic, h = boy },
+                    ImageWidget:new{ image = bb, width = boy, height = boy, scale_factor = 0 },
+                },
+                TextBoxWidget:new{ text = ipucu, face = Font:getFace("cfont", 14), width = W - 2 * ic, alignment = "center" },
+                ButtonTable:new{ width = W - 2 * ic, buttons = satirlar, zero_sep = true, show_parent = ekran },
+            }
+
+            ekran = InputContainer:new{ covers_fullscreen = true, dimen = Geom:new{ x = 0, y = 0, w = W, h = H } }
+            ekran[1] = FrameContainer:new{
+                width = W, height = H, background = Blitbuffer.COLOR_WHITE, bordersize = 0, padding = ic, grup,
+            }
+            function ekran:onClose()
+                UIManager:close(self)
+                return true
+            end
+            if Device:hasKeys() and Device.input and Device.input.group then
+                ekran.key_events = { Close = { { Device.input.group.Back } } }
+            end
+            UIManager:show(ekran)
+        end)
+        if not ok then
+            UIManager:show(InfoMessage:new{ text = T(_("QR gösterilemedi: %1"), tostring(hata)), timeout = 8 })
+        end
     end
 
     --- Ekran görünümü ayarları: menüde onay kutusu ve seçenek satırları.
