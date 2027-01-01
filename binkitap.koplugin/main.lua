@@ -3913,6 +3913,7 @@ yukle("binkitap_ekran")(BinKitap)
 yukle("binkitap_yineleme")(BinKitap)
 BinKitap.Qr = yukle("binkitap_qr")
 BinKitap.Gorsel = yukle("binkitap_gorsel")
+BinKitap.Pdf = yukle("binkitap_pdf")
 yukle("binkitap_alintilarim")(BinKitap)
 -- Kobo Senkron yüklenemezse (ör. eksik dosya) 1000Kitap onsuz çalışır
 do

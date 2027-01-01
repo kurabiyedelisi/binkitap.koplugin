@@ -132,7 +132,13 @@ local function tamGonder(client, veri)
     client:close()
 end
 
---- Geçici paylaşım sunucusu. p: yol (PNG), bitti(neden) geri çağrısı.
+--- Önbellekte rastgele adlı geçici dosya yolu (görsel ya da PDF için uzantıyla).
+function G.gecici(uzanti)
+    local DataStorage = require("datastorage")
+    return DataStorage:getDataDir() .. "/cache/binkitap-" .. rastgele(8) .. uzanti
+end
+
+--- Geçici paylaşım sunucusu. p: yol; isteğe bağlı icerik (MIME), indirmeAdi, uzanti (PNG varsayılan); bitti(neden) geri çağrısı.
 --- neden: "indirildi", "kapatildi" ya da "zaman". Dönüş: {url, kapat} ya da nil, hata kodu.
 function G.paylasimBaslat(p)
     local UIManager = require("ui/uimanager")
@@ -141,7 +147,10 @@ function G.paylasimBaslat(p)
     local ok, ServerClass = pcall(require, "ui/message/simpletcpserver")
     if not ok or not ServerClass then return nil, "sunucu" end
 
-    local adres = rastgele(12) .. ".png"
+    local uzanti = p.uzanti or ".png"
+    local icerik = p.icerik or "image/png"
+    local indirmeAdi = p.indirmeAdi or "alinti.png"
+    local adres = rastgele(12) .. uzanti
     local bitti = false
     local srv, mq, port
     local zamanAsimi
@@ -167,9 +176,9 @@ function G.paylasimBaslat(p)
             local govde = f and f:read("*a")
             if f then f:close() end
             if govde and #govde > 0 then
-                tamGonder(client, "HTTP/1.0 200 OK\r\nContent-Type: image/png\r\n"
+                tamGonder(client, "HTTP/1.0 200 OK\r\nContent-Type: " .. icerik .. "\r\n"
                     .. "Content-Length: " .. #govde .. "\r\n"
-                    .. "Content-Disposition: attachment; filename=\"alinti.png\"\r\n"
+                    .. "Content-Disposition: attachment; filename=\"" .. indirmeAdi .. "\"\r\n"
                     .. "Connection: close\r\n\r\n" .. govde)
                 return kapat("indirildi")
             end

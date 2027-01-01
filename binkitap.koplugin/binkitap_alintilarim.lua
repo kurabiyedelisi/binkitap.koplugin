@@ -259,6 +259,7 @@ return function(BinKitap)
         for _k, g in pairs(gruplar) do sirali[#sirali + 1] = g end
         table.sort(sirali, function(a, b) return a.adi:lower() < b.adi:lower() end)
         local items = {}
+        items[#items + 1] = { text = "⋮  " .. _("Tüm alıntılar · PDF"), mandatory = tostring(toplam), tumu = true }
         for _i, g in ipairs(sirali) do
             items[#items + 1] = { text = g.adi, mandatory = tostring(g.sayi), kitap_id = g.kitap_id }
         end
@@ -273,6 +274,10 @@ return function(BinKitap)
             is_borderless = true,
             is_popout = false,
             onMenuSelect = function(_m, item)
+                if item.tumu then
+                    self:alintiPdfPaylas(nil)
+                    return true
+                end
                 self:alintiListesi(item.text, function(dd) return kitapinAlintilari(dd, item.kitap_id) end, false, item.kitap_id)
                 return true
             end,
@@ -348,6 +353,10 @@ return function(BinKitap)
                 { { text = T(_("Tüm alıntılar · QR (%1 alıntı)"), sayi), callback = function()
                     kapat()
                     self:kitapQrGoster(kitapId)
+                end } },
+                { { text = T(_("Tüm alıntılar · PDF (%1 alıntı)"), sayi), callback = function()
+                    kapat()
+                    self:alintiPdfPaylas(kitapId)
                 end } },
                 { { text = _("Vazgeç"), callback = kapat } },
             },
@@ -531,9 +540,74 @@ return function(BinKitap)
         self:gorselPaylasimBaslat(yol)
     end
 
-    --- Görseli telefona geçici bağlantıyla verir. Bağlantı QR olarak gösterilir; telefon indirince ya da
-    --- ekran kapanınca sunucu durur ve dosya silinir. Wi-Fi kapalıysa geçici açılır, iş bitince kapanır.
+    --- Alıntıları tek PDF dosyasına yazar (kitap kitap, sayfa sırasıyla) ve telefona geçici bağlantıyla verir.
+    --- kitapId verilirse yalnız o kitabın alıntıları; verilmezse bütün kayıtlı alıntılar.
+    function BinKitap:alintiPdfPaylas(kitapId)
+        if not BinKitap.Pdf or not BinKitap.Gorsel then
+            return UIManager:show(InfoMessage:new{ text = _("PDF modülü yüklenemedi."), timeout = 6 })
+        end
+        local d = depoAl()
+        local liste = {}
+        for _kimlik, q in pairs(d.alintilar) do
+            if kitapId == nil or (q.kitap_id or "") == kitapId then liste[#liste + 1] = q end
+        end
+        if #liste == 0 then
+            return UIManager:show(InfoMessage:new{ text = _("Paylaşılacak alıntı yok."), timeout = 6 })
+        end
+        table.sort(liste, function(a, b)
+            local ka, kb = kitapAdi(d, a.kitap_id or ""):lower(), kitapAdi(d, b.kitap_id or ""):lower()
+            if ka ~= kb then return ka < kb end
+            if (a.kitap_id or "") ~= (b.kitap_id or "") then return (a.kitap_id or "") < (b.kitap_id or "") end
+            return sayfaSirala(a, b)
+        end)
+        local girdi = {}
+        for _i, q in ipairs(liste) do
+            girdi[#girdi + 1] = {
+                kitap = kitapAdi(d, q.kitap_id or ""),
+                soz = q.soz,
+                sayfa = q.kitap_sayfasi,
+                tarih = zamanMetni(q.zaman),
+            }
+        end
+        local bilgi = InfoMessage:new{ text = _("PDF hazırlanıyor…") }
+        UIManager:show(bilgi)
+        -- Büyük kitaplıkta yazım birkaç saniye sürebilir; bilgi önce gösterilsin diye bir sonraki turda yapılır.
+        UIManager:scheduleIn(0.1, function()
+            UIManager:close(bilgi)
+            local yol = BinKitap.Gorsel.gecici(".pdf")
+            local ok, sonuc, hata = pcall(BinKitap.Pdf.olustur, yol, girdi)
+            if not ok or not sonuc then
+                os.remove(yol)
+                local neden = (not ok and tostring(sonuc)) or tostring(hata)
+                return UIManager:show(InfoMessage:new{ text = T(_("PDF hazırlanamadı: %1"), neden), timeout = 8 })
+            end
+            self:dosyaPaylasimBaslat(yol, {
+                icerik = "application/pdf",
+                indirmeAdi = "alintilar.pdf",
+                uzanti = ".pdf",
+                baslik = _("Alıntılar PDF"),
+                ipucu = _("Telefonun kamerasıyla okut; açılan bağlantıdan PDF'i indir. Telefon bu cihazla aynı Wi‑Fi'de olmalı. Kapatınca bağlantı geçersiz olur."),
+                indirildi = _("PDF telefona indirildi."),
+            })
+        end)
+    end
+
+    --- Görseli (PNG) telefona geçici bağlantıyla verir.
     function BinKitap:gorselPaylasimBaslat(yol)
+        return self:dosyaPaylasimBaslat(yol, {
+            icerik = "image/png",
+            indirmeAdi = "alinti.png",
+            uzanti = ".png",
+            baslik = _("Alıntı görseli"),
+            ipucu = _("Telefonun kamerasıyla okut; açılan bağlantıdan görseli indir. Telefon bu cihazla aynı Wi‑Fi'de olmalı. Kapatınca bağlantı geçersiz olur."),
+            indirildi = _("Görsel telefona indirildi."),
+        })
+    end
+
+    --- Dosyayı telefona geçici bağlantıyla verir. Bağlantı QR olarak gösterilir; telefon indirince ya da
+    --- ekran kapanınca sunucu durur ve dosya silinir. Wi-Fi kapalıysa geçici açılır, iş bitince kapanır.
+    --- s: icerik (MIME), indirmeAdi, uzanti, baslik, ipucu, indirildi (metin).
+    function BinKitap:dosyaPaylasimBaslat(yol, s)
         local G = BinKitap.Gorsel
         local wifiBizActi, oturum = false, nil
         local function wifiKapat()
@@ -545,11 +619,14 @@ return function(BinKitap)
         local function hazirla()
             local o, hata = G.paylasimBaslat({
                 yol = yol,
+                icerik = s.icerik,
+                indirmeAdi = s.indirmeAdi,
+                uzanti = s.uzanti,
                 bitti = function(neden)
                     oturum = nil
                     wifiKapat()
                     if neden == "indirildi" then
-                        UIManager:show(InfoMessage:new{ text = _("Görsel telefona indirildi."), timeout = 4 })
+                        UIManager:show(InfoMessage:new{ text = s.indirildi, timeout = 4 })
                     elseif neden == "zaman" then
                         UIManager:show(InfoMessage:new{ text = _("Paylaşım süresi doldu. Yeniden dene."), timeout = 5 })
                     end
@@ -564,8 +641,8 @@ return function(BinKitap)
             end
             oturum = o
             self:qrEkraniAc({ o.url }, 1, {
-                baslik = _("Alıntı görseli"),
-                ipucu = _("Telefonun kamerasıyla okut; açılan bağlantıdan görseli indir. Telefon bu cihazla aynı Wi‑Fi'de olmalı. Kapatınca bağlantı geçersiz olur."),
+                baslik = s.baslik,
+                ipucu = s.ipucu,
                 kapandi = function() if oturum then oturum.kapat() end end,
             })
         end

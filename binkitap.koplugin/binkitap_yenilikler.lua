@@ -3,6 +3,14 @@
 -- indirip boş bir ortamda okur, bu yüzden burada kod çalıştırılmaz.
 return {
     {
+        surum = "1.3.37",
+        maddeler = {
+            "Alıntılar PDF olarak paylaşılabilir: kitabın ⋮ menüsündeki \"Tüm alıntılar · PDF\" ya da kayıtlı alıntılardaki en üst satır, alıntıları kitap kitap ve sayfa sırasıyla tek dosyada verir.",
+            "PDF'in metni seçilebilir ve aranabilir; Türkçe karakterler KOReader'ın yazı tipiyle gömülü gelir. QR okutulunca telefon dosyayı indirir.",
+            "Paylaşım bitince ya da bağlantı kapanınca geçici PDF silinir ve sunucu durur. Wi-Fi kapalıysa paylaşım için geçici açılır.",
+        },
+    },
+    {
         surum = "1.3.36",
         maddeler = {
             "Alıntı ekranında \"Paylaş ›\": metin (QR) ya da görsel. Ayarlardan seçilir ya da her seferinde sorulur.",
