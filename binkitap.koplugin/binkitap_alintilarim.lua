@@ -6,7 +6,9 @@
   ya da hata olursa önceki kayıt olduğu gibi kalır.
 - Kayıtlara internet olmadan bakılır: kitap listesi, bir kitabın alıntıları, favoriler.
 - Favoriler yalnızca bu cihazda tutulur; 1000Kitap hesabına hiçbir şey yazılmaz.
-- Her alıntı ayrı bir ekranda açılır; orada favoriye eklenir ya da çıkarılır.
+- Alıntı ekranında önceki/sonraki düğmeleriyle liste sayfa sayfa gezilir; uzun alıntı
+  ekranın sayfalarıyla okunur. Görünüm (tam metin ya da sadece baş, bilgi satırındaki
+  alanlar, bilgi satırının yeri) menüden ayarlanır.
 - Veriler ayar dosyasında (binkitap_alintilarim.lua) durur. Oturum kodu burada tutulmaz.
 ]]
 
@@ -20,9 +22,12 @@ local UIManager = require("ui/uimanager")
 local _ = require("gettext")
 local T = require("ffi/util").template
 
+local KIRPMA_BAYT = 400
+
 local ayar_nesne
 
---- Ayar dosyası: alintilar (kimlik → kayıt), kitap_adlari (kitap_id → ad), favoriler (kimlik → true).
+--- Ayar dosyası: alintilar (kimlik → kayıt), kitap_adlari (kitap_id → ad), favoriler (kimlik → true),
+--- gorunum (ekran ayarları), kaydedildi (son kayıt zamanı).
 local function ayar()
     if not ayar_nesne then
         ayar_nesne = LuaSettings:open(DataStorage:getSettingsDir() .. "/binkitap_alintilarim.lua")
@@ -36,6 +41,7 @@ local function depoAl()
         alintilar = a:readSetting("alintilar") or {},
         kitap_adlari = a:readSetting("kitap_adlari") or {},
         favoriler = a:readSetting("favoriler") or {},
+        gorunum = a:readSetting("gorunum") or {},
         kaydedildi = a:readSetting("kaydedildi"),
     }
 end
@@ -45,8 +51,29 @@ local function depoYaz(d)
     a:saveSetting("alintilar", d.alintilar)
     a:saveSetting("kitap_adlari", d.kitap_adlari)
     a:saveSetting("favoriler", d.favoriler)
+    a:saveSetting("gorunum", d.gorunum)
     a:saveSetting("kaydedildi", d.kaydedildi)
     a:flush()
+end
+
+--- Görünüm ayarları; eksik alanlar varsayılana düşer.
+local function bayrak(v, varsayilan)
+    if v == nil then return varsayilan end
+    return v == true
+end
+
+local function gorunumAl(d)
+    local g = d.gorunum or {}
+    local b = g.bilgi or {}
+    return {
+        metin = g.metin == "bas" and "bas" or "tam",
+        baslik = g.baslik == "alt" and "alt" or "ust",
+        bilgi = {
+            kitap = bayrak(b.kitap, true),
+            sayfa = bayrak(b.sayfa, true),
+            tarih = bayrak(b.tarih, false),
+        },
+    }
 end
 
 --- Metni n bayttan kısaltır; UTF-8 karakterinin ortasından kesmez.
@@ -157,11 +184,12 @@ return function(BinKitap)
             kitapSayisi = kitapSayisi + 1
             temiz[k] = adlar[k]
         end
+        local mevcut = depoAl()
         local favori = {}
-        for kimlik in pairs(depoAl().favoriler) do
+        for kimlik in pairs(mevcut.favoriler) do
             if kayit[kimlik] then favori[kimlik] = true end
         end
-        depoYaz({ alintilar = kayit, kitap_adlari = temiz, favoriler = favori, kaydedildi = os.time() })
+        depoYaz({ alintilar = kayit, kitap_adlari = temiz, favoriler = favori, gorunum = mevcut.gorunum, kaydedildi = os.time() })
         local mesaj = T(_("%1 alıntı, %2 kitap kaydedildi. Çevrimdışıyken \"Kayıtlı alıntılarım\"dan bakabilirsin."), sayi, kitapSayisi)
         if kalan > 0 then
             mesaj = mesaj .. "\n\n" .. T(_("%1 kitabın adı alınamadı; sonra tekrar kaydedince tamamlanır."), kalan)
@@ -259,9 +287,15 @@ return function(BinKitap)
             is_borderless = true,
             is_popout = false,
             onMenuSelect = function(_m, item)
+                -- Sıradaki alıntılar da listede olsun ki ekrandan önceki/sonraki ile gezilebilsin.
+                local liste, indeks = {}, 1
+                for i, it in ipairs(menu.item_table) do
+                    liste[i] = it.kayit
+                    if it == item then indeks = i end
+                end
                 self:alintiGoster(item.kayit, function()
                     if menu then menu:switchItemTable(baslik, (ogeler())) end
-                end)
+                end, liste, indeks, false)
                 return true
             end,
             close_callback = function() UIManager:close(menu) end,
@@ -269,39 +303,117 @@ return function(BinKitap)
         UIManager:show(menu)
     end
 
-    --- Tek alıntı, ayrı ekranda. Favoriye eklenir ya da çıkarılır. kapandi: ekran kapanınca çağrılır.
-    function BinKitap:alintiGoster(q, kapandi)
+    --- Tek alıntı, ayrı ekranda. liste/indeks: önceki-sonraki gezintisi için. tam: kırpılmış metin yerine tamamı.
+    --- kapandi: ekranın son kapanışında (Kapat ya da X) çağrılır; favori ve gezinme ekranı yenilemez.
+    function BinKitap:alintiGoster(q, kapandi, liste, indeks, tam)
         local d = depoAl()
+        local g = gorunumAl(d)
         local kitap = kitapAdi(d, q.kitap_id)
-        local bilgi = {}
-        if q.kitap_sayfasi and q.kitap_sayfasi ~= "" then bilgi[#bilgi + 1] = T(_("s. %1"), q.kitap_sayfasi) end
+        local sayfa = (q.kitap_sayfasi and q.kitap_sayfasi ~= "") and T(_("s. %1"), q.kitap_sayfasi) or nil
         local tarih = zamanMetni(q.zaman)
-        if tarih then bilgi[#bilgi + 1] = tarih end
-        local metin = q.soz .. "\n\n— " .. kitap .. (#bilgi > 0 and ("\n" .. table.concat(bilgi, " · ")) or "")
+        local bilgi = {}
+        if g.bilgi.kitap then bilgi[#bilgi + 1] = kitap end
+        if g.bilgi.sayfa and sayfa then bilgi[#bilgi + 1] = sayfa end
+        if g.bilgi.tarih and tarih then bilgi[#bilgi + 1] = tarih end
+        local satir = #bilgi > 0 and table.concat(bilgi, " · ") or nil
+
+        local tamMetin = tostring(q.soz or "")
+        local uzun = #tamMetin > KIRPMA_BAYT
+        local kirpik = g.metin == "bas" and uzun and not tam
+        local soz = kirpik and kisalt(tamMetin, KIRPMA_BAYT) or tamMetin
+        local govde = "“" .. soz .. "”"
+        local metin = govde
+        if satir then
+            metin = g.baslik == "alt" and (govde .. "\n\n— " .. satir) or (satir .. "\n\n" .. govde)
+        end
+
+        local konum = (liste and #liste > 1 and indeks) and (" · " .. indeks .. "/" .. #liste) or ""
+        local baslik = (g.bilgi.kitap and kitap or _("Alıntı")) .. konum
         local favori = d.favoriler[q.id] and true or false
+
         local ekran
         local function kapat()
             if ekran then UIManager:close(ekran); ekran = nil end
             if kapandi then kapandi() end
         end
+        --- Aynı ekranı yeni içerikle yeniden açar (gezinme, favori, kırpma değişince). kapandi çağrılmaz.
+        local function yeniden(yq, yi, yt)
+            if ekran then UIManager:close(ekran); ekran = nil end
+            self:alintiGoster(yq, kapandi, liste, yi, yt)
+        end
+        local function favoriDegis()
+            local dd = depoAl()
+            if dd.favoriler[q.id] then dd.favoriler[q.id] = nil else dd.favoriler[q.id] = true end
+            depoYaz(dd)
+            yeniden(q, indeks, tam)
+        end
+
+        local satirlar = { {
+            { text = favori and _("★ Favoriden çıkar") or _("☆ Favoriye ekle"), callback = favoriDegis },
+        } }
+        if liste and #liste > 1 and indeks then
+            local gezi = {}
+            if indeks > 1 then
+                gezi[#gezi + 1] = { text = _("◀ Önceki"), callback = function() yeniden(liste[indeks - 1], indeks - 1, false) end }
+            end
+            if indeks < #liste then
+                gezi[#gezi + 1] = { text = _("Sonraki ▶"), callback = function() yeniden(liste[indeks + 1], indeks + 1, false) end }
+            end
+            satirlar[#satirlar + 1] = gezi
+        end
+        local alt = {}
+        if g.metin == "bas" and uzun then
+            alt[#alt + 1] = {
+                text = tam and _("Kısalt") or _("Tamamını göster"),
+                callback = function() yeniden(q, indeks, not tam) end,
+            }
+        end
+        alt[#alt + 1] = { text = _("Kapat"), callback = kapat }
+        satirlar[#satirlar + 1] = alt
+
         ekran = TextViewer:new{
-            title = kitap,
+            title = baslik,
             text = metin,
-            buttons_table = {{
-                {
-                    text = favori and _("★ Favoriden çıkar") or _("☆ Favoriye ekle"),
-                    callback = function()
-                        local dd = depoAl()
-                        if dd.favoriler[q.id] then dd.favoriler[q.id] = nil else dd.favoriler[q.id] = true end
-                        depoYaz(dd)
-                        kapat()
-                    end,
-                },
-                { text = _("Kapat"), callback = kapat },
-            }},
+            buttons_table = satirlar,
             close_callback = kapandi,
         }
         UIManager:show(ekran)
+    end
+
+    --- Ekran görünümü ayarları: menüde onay kutusu ve seçenek satırları.
+    function BinKitap:alintiGorunumMenusu()
+        local function gorunumDegistir(fn)
+            local d = depoAl()
+            local g = gorunumAl(d)
+            fn(g)
+            d.gorunum = g
+            depoYaz(d)
+        end
+        local function secim(anahtar, deger, metin)
+            return {
+                text = metin,
+                keep_menu_open = true,
+                checked_func = function() return gorunumAl(depoAl())[anahtar] == deger end,
+                callback = function() gorunumDegistir(function(g) g[anahtar] = deger end) end,
+            }
+        end
+        local function onay(anahtar, metin)
+            return {
+                text = metin,
+                keep_menu_open = true,
+                checked_func = function() return gorunumAl(depoAl()).bilgi[anahtar] end,
+                callback = function() gorunumDegistir(function(g) g.bilgi[anahtar] = not g.bilgi[anahtar] end) end,
+            }
+        end
+        return {
+            secim("metin", "tam", _("Alıntının tamamı")),
+            secim("metin", "bas", _("Sadece başı (devamı düğmeyle)")),
+            onay("kitap", _("Kitap adını göster")),
+            onay("sayfa", _("Sayfayı göster")),
+            onay("tarih", _("Tarihi göster")),
+            secim("baslik", "ust", _("Bilgi satırı metnin üstünde")),
+            secim("baslik", "alt", _("Bilgi satırı metnin altında")),
+        }
     end
 
     --- Favori alıntılar: yalnızca bu cihazdaki favoriler, kitap adıyla.

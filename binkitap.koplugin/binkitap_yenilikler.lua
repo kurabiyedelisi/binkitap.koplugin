@@ -3,6 +3,13 @@
 -- indirip boş bir ortamda okur, bu yüzden burada kod çalıştırılmaz.
 return {
     {
+        surum = "1.3.29",
+        maddeler = {
+            "Alıntı ekranı yeniden düzenlendi: bilgi satırında kitap, sayfa ve tarih seçilebilir; bilgi satırı metnin üstünde ya da altında olabilir.",
+            "Alıntı ekranında önceki/sonraki düğmeleriyle liste sayfa sayfa gezilir. Uzun alıntı tam metin ya da sadece başı olarak gösterilir.",
+        },
+    },
+    {
         surum = "1.3.28",
         maddeler = {
             "Alıntılarımı kaydet: profilindeki alıntılar ve kitap adları cihaza kaydedilir. Kayıtlı alıntılara kitap kitap, internet olmadan bakılır.",

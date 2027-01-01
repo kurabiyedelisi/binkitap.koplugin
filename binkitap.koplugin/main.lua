@@ -3872,6 +3872,11 @@ function BinKitap:menuOgeleri()
         help_text = _("Favoriye eklediğin alıntılar. Yalnızca bu cihazda tutulur."),
         callback = function() self:favoriAlintilar() end,
     }
+    ogeler[#ogeler + 1] = {
+        text = _("Alıntı ekranı görünümü"),
+        help_text = _("Alıntının tamamı ya da sadece başı, bilgi satırında neler görüneceği ve bilgi satırının yeri."),
+        sub_item_table_func = function() return self:alintiGorunumMenusu() end,
+    }
     BinKitap.grupla(ogeler, g_alinti, _("Alıntılar"))
     local g_gonderim = #ogeler
     ogeler[#ogeler + 1] = self:bekleyenlerMenuOgesi()
