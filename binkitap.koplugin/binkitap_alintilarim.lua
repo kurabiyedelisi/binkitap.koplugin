@@ -15,6 +15,8 @@
 local DataStorage = require("datastorage")
 local InfoMessage = require("ui/widget/infomessage")
 local LuaSettings = require("luasettings")
+local ButtonDialog = require("ui/widget/buttondialog")
+local ConfirmBox = require("ui/widget/confirmbox")
 local Menu = require("ui/widget/menu")
 local NetworkMgr = require("ui/network/manager")
 local TextViewer = require("ui/widget/textviewer")
@@ -112,6 +114,14 @@ local function kitapinAlintilari(d, kitap_id)
         if (q.kitap_id or "") == kitap_id then liste[#liste + 1] = q end
     end
     return liste
+end
+
+--- Kitap içi sıra: sayfa numarasına göre, eşitse kayıt sırasına göre.
+local function sayfaSirala(a, b)
+    local sa = tonumber(a.kitap_sayfasi) or math.huge
+    local sb = tonumber(b.kitap_sayfasi) or math.huge
+    if sa ~= sb then return sa < sb end
+    return (tonumber(a.id) or 0) < (tonumber(b.id) or 0)
 end
 
 local function favoriAlintilarI(d)
@@ -261,7 +271,7 @@ return function(BinKitap)
             is_borderless = true,
             is_popout = false,
             onMenuSelect = function(_m, item)
-                self:alintiListesi(item.text, function(dd) return kitapinAlintilari(dd, item.kitap_id) end, false)
+                self:kitapSecenekleri(item.text, item.kitap_id)
                 return true
             end,
             close_callback = function() UIManager:close(menu) end,
@@ -314,6 +324,58 @@ return function(BinKitap)
         UIManager:show(menu)
     end
 
+    --- Kayıtlı bir kitap seçilince: alıntı listesi ya da kitabın tüm alıntılarının QR'ı.
+    function BinKitap:kitapSecenekleri(adi, kitapId)
+        local d = depoAl()
+        local sayi = #kitapinAlintilari(d, kitapId)
+        local dlg
+        local function kapat() UIManager:close(dlg) end
+        dlg = ButtonDialog:new{
+            title = adi,
+            buttons = {
+                { { text = _("Alıntıları listele"), callback = function()
+                    kapat()
+                    self:alintiListesi(adi, function(dd) return kitapinAlintilari(dd, kitapId) end, false)
+                end } },
+                { { text = T(_("Tüm alıntılar · QR (%1 alıntı)"), sayi), callback = function()
+                    kapat()
+                    self:kitapQrGoster(kitapId)
+                end } },
+                { { text = _("Vazgeç"), callback = kapat } },
+            },
+        }
+        UIManager:show(dlg)
+    end
+
+    --- Bir kitabın tüm alıntıları sayfa sırasıyla tek metin olur; QR'a sığmayan kısım parçalara bölünür.
+    function BinKitap:kitapQrGoster(kitapId)
+        if not BinKitap.Qr then
+            return UIManager:show(InfoMessage:new{ text = _("QR modülü yüklenemedi."), timeout = 6 })
+        end
+        local d = depoAl()
+        local liste = kitapinAlintilari(d, kitapId)
+        if #liste == 0 then
+            return UIManager:show(InfoMessage:new{ text = _("Bu kitapta kayıtlı alıntı yok."), timeout = 6 })
+        end
+        table.sort(liste, sayfaSirala)
+        local satirlar = { kitapAdi(d, kitapId) .. " · " .. T(_("%1 alıntı"), #liste) }
+        for n, q in ipairs(liste) do
+            local sayfa = (q.kitap_sayfasi and q.kitap_sayfasi ~= "") and T(_(" (s. %1)"), q.kitap_sayfasi) or ""
+            satirlar[#satirlar + 1] = n .. ". " .. tostring(q.soz or "") .. sayfa
+        end
+        local parcalar = BinKitap.Qr.parcala(table.concat(satirlar, "\n\n"))
+        local function goster() self:qrEkraniAc(parcalar, 1) end
+        if #parcalar > 30 then
+            UIManager:show(ConfirmBox:new{
+                text = T(_("Bu kitap %1 QR'a bölünecek. Sırayla okutman gerekir. Devam edilsin mi?"), #parcalar),
+                ok_text = _("Devam"),
+                ok_callback = goster,
+            })
+        else
+            goster()
+        end
+    end
+
     --- Tek alıntı, ayrı ekranda. liste/indeks: önceki-sonraki gezintisi için. tam: kırpılmış metin yerine tamamı.
     --- kapandi: ekranın son kapanışında (Kapat ya da X) çağrılır; favori ve gezinme ekranı yenilemez.
     function BinKitap:alintiGoster(q, kapandi, liste, indeks, tam)
@@ -361,7 +423,6 @@ return function(BinKitap)
 
         local satirlar = { {
             { text = favori and _("★ Favoriden çıkar") or _("☆ Favoriye ekle"), callback = favoriDegis },
-            { text = _("QR kodu"), callback = function() self:alintiQrGoster(q) end },
         } }
         if liste and #liste > 1 and indeks then
             local gezi = {}
@@ -382,6 +443,7 @@ return function(BinKitap)
         end
         alt[#alt + 1] = { text = _("Kapat"), callback = kapat }
         satirlar[#satirlar + 1] = alt
+        satirlar[#satirlar + 1] = { { text = _("QR kodu (bu alıntı)"), callback = function() self:alintiQrGoster(q) end } }
 
         ekran = TextViewer:new{
             title = baslik,

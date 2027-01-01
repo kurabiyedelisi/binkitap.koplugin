@@ -3,6 +3,13 @@
 -- indirip boş bir ortamda okur, bu yüzden burada kod çalıştırılmaz.
 return {
     {
+        surum = "1.3.34",
+        maddeler = {
+            "Kayıtlı alıntılarım: bir kitaba dokununca \"Alıntıları listele\" ya da \"Tüm alıntılar · QR\" seçilir. Tüm alıntılar sayfa sırasıyla QR parçalarına bölünür.",
+            "Tek alıntı QR'ı: alıntı ekranının en altındaki \"QR kodu (bu alıntı)\" düğmesiyle açılır.",
+        },
+    },
+    {
         surum = "1.3.33",
         maddeler = {
             "QR kodu daha hızlı üretilir; üretim sırasında \"QR hazırlanıyor…\" gösterilir, ekran donmuş görünmez.",
