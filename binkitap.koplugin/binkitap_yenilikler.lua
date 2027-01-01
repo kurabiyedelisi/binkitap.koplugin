@@ -3,6 +3,13 @@
 -- indirip boş bir ortamda okur, bu yüzden burada kod çalıştırılmaz.
 return {
     {
+        surum = "1.3.32",
+        maddeler = {
+            "1000Kitap ekranı sadeleştirildi: okuma kartında en sık kullanılanlar üstte, ikincil işler \"Daha fazla ›\" menüsünde.",
+            "Kütüphane bölümünde üç Kobo düğmesi tek \"Kobo ›\" menüsünde toplandı; işlevler aynı.",
+        },
+    },
+    {
         surum = "1.3.31",
         maddeler = {
             "Alıntı ekranında QR kodu: metin telefonun kamerasıyla okunduğunda telefonda görünür. Sunucu ya da ağ gerekmez.",

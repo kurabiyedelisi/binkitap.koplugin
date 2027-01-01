@@ -678,16 +678,16 @@ return function(BinKitap)
             }
             local kisayol
             if v.okuyucu then
-                kisayol = dugmeler({{
-                    { text = _("Vurgular"), callback = kapat_ve(function() self:topluGonder() end) },
+                -- Bu kitapla ilgili ikincil işler tek menüde: ekranı kalabalıklaştırmaz
+                local daha = {
                     { text = _("İleti yaz"), callback = kapat_ve(function() self:iletiYaz() end) },
                     { text = _("Puan ver"), callback = kapat_ve(function() self:puanIstegi() end) },
-                    { text = _("Bitirdim"), callback = kapat_ve(function() self:bitirdim() end) },
-                }, {
-                    { text = _("Kitap bilgisi"), callback = function() self:kitapKarti() end },
-                    { text = _("Alıntılar"), callback = function() self:populerAlintilar() end },
                     { text = _("İncelemeler"), callback = function() self:populerIncelemeler() end },
-                    { text = _("Durum"), callback = function()
+                }
+                kisayol = dugmeler({{
+                    { text = _("Vurgular"), callback = kapat_ve(function() self:topluGonder() end) },
+                    { text = _("Bitirdim"), callback = kapat_ve(function() self:bitirdim() end) },
+                    { text = _("Durum ›"), callback = function()
                         self:menudenDiyalog(_("Okuma durumu"), {
                             { text = _("Sayfamı şimdi gönder"), callback = function() self:sayfamiGonder() end },
                             { text = _("Okuyorum"), callback = function() self:durumIstegi(Api.DURUM.okuyorum) end },
@@ -697,6 +697,10 @@ return function(BinKitap)
                             { text = _("Baskıyı değiştir"), callback = function() self:baskiSec() end },
                         })
                     end },
+                }, {
+                    { text = _("Alıntılar"), callback = function() self:populerAlintilar() end },
+                    { text = _("Kitap bilgisi"), callback = function() self:kitapKarti() end },
+                    { text = _("Daha fazla ›"), callback = function() self:menudenDiyalog(_("Bu kitapla ilgili"), daha) end },
                 }})
             else
                 kisayol = dugmeler({{
@@ -798,7 +802,9 @@ return function(BinKitap)
         -- 5) Dosya tarayıcısında kütüphane kısayolları
         if not v.okuyucu then
             local ilk_satir = {
-                { text = _("Okuyacaklarıma ekle"), callback = function() self:okuyacaklaraEkle() end },
+                { text = _("Kitaplığım ›"), callback = function()
+                    self:menudenDiyalog(_("1000Kitap kitaplığım"), self:kitaplikMenusu())
+                end },
                 { text = _("Okuduklarımı aktar"), callback = kapat_ve(function() self:okuduklarimiAktar() end) },
             }
             local satirlar = {
@@ -807,28 +813,26 @@ return function(BinKitap)
                     { text = _("Durumları al"), callback = kapat_ve(function() self:durumlariAl() end) },
                     { text = _("Kütüphaneyi eşleştir"), callback = kapat_ve(function() self:kutuphaneEslestir() end) },
                 },
-                {
-                    { text = _("Kitaplığım ›"), callback = function()
-                        self:menudenDiyalog(_("1000Kitap kitaplığım"), self:kitaplikMenusu())
-                    end },
-                    { text = _("İleti yaz"), callback = function() self:iletiYaz() end },
-                },
             }
-            -- Kobo Senkron: Kobo okuyucusundaki notları getir / notlu kitaplara bak
+            -- Üçüncü satır: ekleme + (Kobo varsa Kobo; yoksa ileti)
+            local ucuncu = { { text = _("Okuyacaklarıma ekle"), callback = function() self:okuyacaklaraEkle() end } }
             if self.koboVarMi and self:koboVarMi() then
-                local kobo_ilk = { text = _("Kobo'dan aktar"), callback = kapat_ve(function() self:koboSimdi() end) }
                 if self.koboArkaSuruyor and self:koboArkaSuruyor() then
-                    -- arka planda sürüyor: ne kadarı bitti, dokununca ayrıntı ve Durdur
-                    kobo_ilk = { text = T(_("Kobo aktarımı %1 ›"), BinKitap.Kobo.arkaYuzde()), callback = function() self:koboArkaDurumu() end }
+                    -- arka planda sürüyorsa ilerlemeyi doğrudan göster
+                    ucuncu[#ucuncu + 1] = { text = T(_("Kobo aktarımı %1 ›"), BinKitap.Kobo.arkaYuzde()), callback = function() self:koboArkaDurumu() end }
+                else
+                    ucuncu[#ucuncu + 1] = { text = _("Kobo ›"), callback = function()
+                        self:menudenDiyalog(_("Kobo"), {
+                            { text = _("Kobo'dan aktar"), callback = kapat_ve(function() self:koboSimdi() end) },
+                            { text = _("Kobo notları ›"), callback = function() self:koboRapor() end },
+                            { text = _("Kobo vurgularını 1000Kitap'a gönder"), callback = function() self:koboVurgulariniGonder() end },
+                        })
+                    end }
                 end
-                satirlar[#satirlar + 1] = {
-                    kobo_ilk,
-                    { text = _("Kobo notları ›"), callback = function() self:koboRapor() end },
-                }
-                satirlar[#satirlar + 1] = {
-                    { text = _("Kobo vurgularını 1000Kitap'a gönder"), callback = function() self:koboVurgulariniGonder() end },
-                }
+            else
+                ucuncu[#ucuncu + 1] = { text = _("İleti yaz"), callback = function() self:iletiYaz() end }
             end
+            satirlar[#satirlar + 1] = ucuncu
             bolumler[#bolumler + 1] = { ad = "kutuphane", kisa_sira = 1,
                 w = bolum(_("KÜTÜPHANE"), dugmeler(satirlar)),
                 kisa = function() return bolum(_("KÜTÜPHANE"), dugmeler({ ilk_satir })) end,
