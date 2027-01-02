@@ -1290,13 +1290,13 @@ fm.settings:saveSetting("kitapliga_ekle", nil)
 do
 print("28) GitHub'dan güncelleme")
 local G = Plugin._guncelleme
-kontrol(Plugin.SURUM == "1.3.38", "sürüm _meta.lua'dan okundu: " .. tostring(Plugin.SURUM))
+kontrol(Plugin.SURUM == "1.3.39", "sürüm _meta.lua'dan okundu: " .. tostring(Plugin.SURUM))
 kontrol(G.dahaYeni("1.2.30", "1.2.9") and G.dahaYeni("1.3", "1.2.9") and not G.dahaYeni("1.3.22", "1.3.22")
   and not G.dahaYeni("1.3.21", "1.3.22"), "sürüm karşılaştırma sayıyla yapılıyor")
 local ayar_ogeleri = fm:ayarlarMenusu()
 local gun_oge = derinBul(ayar_ogeleri, function(o) return o.text and o.text:find("^Güncellemeleri denetle") end)
 local oto_oge = derinBul(ayar_ogeleri, function(o) return o.text == "Haftada bir kendiliğinden denetle" end)
-kontrol(gun_oge and gun_oge.text == "Güncellemeleri denetle (sürüm 1.3.38)" and oto_oge and oto_oge.checked_func(),
+kontrol(gun_oge and gun_oge.text == "Güncellemeleri denetle (sürüm 1.3.39)" and oto_oge and oto_oge.checked_func(),
   "ayarlarda denetle düğmesi ve varsayılan açık haftalık denetim")
 
 local DIZ = GERCEK .. "/binkitap.koplugin"
@@ -1304,7 +1304,7 @@ gercek_lfs.mkdir(GERCEK); gercek_lfs.mkdir(DIZ)
 local function yaz(yol, m) local h = assert(io.open(yol, "wb")); h:write(m); h:close() end
 local function oku(yol) local h = io.open(yol, "rb"); if not h then return nil end; local m = h:read("*a"); h:close(); return m end
 yaz(DIZ .. "/main.lua", "-- eski main\n")
-yaz(DIZ .. "/_meta.lua", 'return { version = "1.3.38" }\n')
+yaz(DIZ .. "/_meta.lua", 'return { version = "1.3.39" }\n')
 yaz(DIZ .. "/ayar.lua", 'return { oturum_kodu = "GIZLI" }\n')
 fm.path = DIZ
 
@@ -1334,25 +1334,25 @@ local function depoKur(surum, dosyalar, bozuk)
   GITHUB[listeAdres("main")] = encode(liste)
 end
 
-depoKur("1.3.38", { ["main.lua"] = "-- aynı\n" })
+depoKur("1.3.39", { ["main.lua"] = "-- aynı\n" })
 fm:guncellemeDenetle(false)
-kontrol(son("InfoMessage").text == "En son sürümü kullanıyorsun (1.3.38).", "güncel: " .. son("InfoMessage").text)
+kontrol(son("InfoMessage").text == "En son sürümü kullanıyorsun (1.3.39).", "güncel: " .. son("InfoMessage").text)
 kontrol(fm.settings:readSetting("guncelleme_son_denetim") == os.time(), "denetim zamanı kaydedildi")
 
 GITHUB[depo.ham .. "_meta.lua"] = 503
 fm:guncellemeDenetle(false)
 kontrol(son("InfoMessage").text:find("HTTP 503", 1, true) ~= nil, "hata gösterildi: " .. son("InfoMessage").text)
 
-depoKur("1.3.39", { ["main.lua"] = "-- yeni main\nreturn 1\n", ["binkitap_yeni.lua"] = "return {}\n", ["ayar.lua"] = "return { oturum_kodu = \"SIFIRLANDI\" }\n",
-  ["binkitap_yenilikler.lua"] = 'return { { surum = "1.3.39", maddeler = { "Yeni şey bir", "Yeni şey iki" } }, { surum = "1.3.38", maddeler = { "Eski şey" } } }\n' })
+depoKur("1.3.40", { ["main.lua"] = "-- yeni main\nreturn 1\n", ["binkitap_yeni.lua"] = "return {}\n", ["ayar.lua"] = "return { oturum_kodu = \"SIFIRLANDI\" }\n",
+  ["binkitap_yenilikler.lua"] = 'return { { surum = "1.3.40", maddeler = { "Yeni şey bir", "Yeni şey iki" } }, { surum = "1.3.39", maddeler = { "Eski şey" } } }\n' })
 fm:guncellemeDenetle(false)
 local gk = son("ConfirmBox")
-kontrol(gk and gk.text:find("yeni sürümü var: 1.3.39 (sendeki 1.3.38)", 1, true) ~= nil, "yeni sürüm soruldu")
+kontrol(gk and gk.text:find("yeni sürümü var: 1.3.40 (sendeki 1.3.39)", 1, true) ~= nil, "yeni sürüm soruldu")
 kontrol(gk.text:find("Yenilikler:\n• Yeni şey bir\n• Yeni şey iki", 1, true) and not gk.text:find("Eski şey", 1, true),
   "onay penceresinde yalnızca yeni sürümün notları: " .. gk.text:gsub("\n", " / "))
 gk.ok_callback()
 kontrol(oku(DIZ .. "/main.lua") == "-- yeni main\nreturn 1\n" and oku(DIZ .. "/binkitap_yeni.lua") == "return {}\n"
-  and oku(DIZ .. "/_meta.lua"):find("1.3.39", 1, true), "yeni dosyalar yerinde")
+  and oku(DIZ .. "/_meta.lua"):find("1.3.40", 1, true), "yeni dosyalar yerinde")
 kontrol(oku(DIZ .. "/ayar.lua") == 'return { oturum_kodu = "GIZLI" }\n', "ayar.lua'ya dokunulmadı")
 local ayar_istendi = false
 local sabit_indirme, dal_indirme = false, false
@@ -1365,69 +1365,69 @@ kontrol(sabit_indirme and not dal_indirme, "dosyalar commit'e sabit adresten ind
 kontrol(not ayar_istendi, "depodaki ayar.lua indirilmedi bile")
 kontrol(oku(DIZ .. "/.yedek/main.lua") == "-- eski main\n", "eski sürüm .yedek'te")
 kontrol(gercek_lfs.attributes(DIZ .. "/.guncelleme/main.lua", "mode") == nil, "geçici klasörde dosya kalmadı")
-kontrol(son("Restart") and son("Restart").text:find("1.3.39", 1, true), "yeniden başlatma istendi")
-kontrol(fm.settings:readSetting("guncelleme_kurulan") == "1.3.39", "kurulan sürüm kaydedildi")
+kontrol(son("Restart") and son("Restart").text:find("1.3.40", 1, true), "yeniden başlatma istendi")
+kontrol(fm.settings:readSetting("guncelleme_kurulan") == "1.3.40", "kurulan sürüm kaydedildi")
 fm:guncellemeDenetle(false)
-kontrol(son("InfoMessage").text:find("1.3.39 zaten indirildi", 1, true) ~= nil, "yeniden başlatmadan önce tekrar sormuyor")
+kontrol(son("InfoMessage").text:find("1.3.40 zaten indirildi", 1, true) ~= nil, "yeniden başlatmadan önce tekrar sormuyor")
 
 local once_main = oku(DIZ .. "/main.lua")
-depoKur("1.3.39", { ["main.lua"] = "bu lua değil (\n" })
-fm:guncellemeKur("1.3.39")
+depoKur("1.3.40", { ["main.lua"] = "bu lua değil (\n" })
+fm:guncellemeKur("1.3.40")
 kontrol(son("InfoMessage").text:find("main.lua bozuk", 1, true) and oku(DIZ .. "/main.lua") == once_main,
   "bozuk dosya: hiçbir şey değişmedi")
-depoKur("1.3.39", { ["main.lua"] = "return 2\n" }, { boyut = "main.lua" })
-fm:guncellemeKur("1.3.39")
+depoKur("1.3.40", { ["main.lua"] = "return 2\n" }, { boyut = "main.lua" })
+fm:guncellemeKur("1.3.40")
 kontrol(son("InfoMessage").text:find("main.lua tam inmedi", 1, true) and son("InfoMessage").text:find("birkaç dakika sonra", 1, true)
   and oku(DIZ .. "/main.lua") == once_main, "eksik indirme: hiçbir şey değişmedi")
-depoKur("1.3.39", { ["main.lua"] = "return 2\n", ["resimler"] = "x" }, { klasor = "resimler" })
-fm:guncellemeKur("1.3.39")
+depoKur("1.3.40", { ["main.lua"] = "return 2\n", ["resimler"] = "x" }, { klasor = "resimler" })
+fm:guncellemeKur("1.3.40")
 kontrol(son("InfoMessage").text:find("elle kurulmalı", 1, true) and oku(DIZ .. "/main.lua") == once_main,
   "yeni klasör içeren sürüm otomatik kurulmadı")
 
 -- yayından hemen sonra: dal adresleri (ham önbellek) hâlâ eski dosyaları veriyor
-depoKur("1.3.39", { ["main.lua"] = "return 24\n", ["binkitap_yenilikler.lua"] = 'return { { surum = "1.3.39", maddeler = { "Dört" } } }\n' })
-GITHUB[HAM .. "_meta.lua"] = 'return { version = "1.3.38" }\n'
+depoKur("1.3.40", { ["main.lua"] = "return 24\n", ["binkitap_yenilikler.lua"] = 'return { { surum = "1.3.40", maddeler = { "Dört" } } }\n' })
+GITHUB[HAM .. "_meta.lua"] = 'return { version = "1.3.39" }\n'
 GITHUB[HAM .. "main.lua"] = "-- yeni main\nreturn 1\n"
 GITHUB[HAM .. "binkitap_yenilikler.lua"] = 'return {}\n'
 fm.settings:delSetting("guncelleme_kurulan")
 fm:guncellemeDenetle(false)
 local bk = son("ConfirmBox")
-kontrol(bk and bk.text:find("yeni sürümü var: 1.3.39", 1, true) and bk.text:find("• Dört", 1, true),
+kontrol(bk and bk.text:find("yeni sürümü var: 1.3.40", 1, true) and bk.text:find("• Dört", 1, true),
   "bayat önbellekte bile yeni sürüm ve notları görüldü")
 bk.ok_callback()
-kontrol(oku(DIZ .. "/main.lua") == "return 24\n" and oku(DIZ .. "/_meta.lua"):find("1.3.39", 1, true),
+kontrol(oku(DIZ .. "/main.lua") == "return 24\n" and oku(DIZ .. "/_meta.lua"):find("1.3.40", 1, true),
   "bayat önbellek: commit'e sabit dosyalar kuruldu")
-kontrol(son("Restart") and son("Restart").text:find("1.3.39", 1, true), "bayat önbellek: kurulum tamamlandı")
+kontrol(son("Restart") and son("Restart").text:find("1.3.40", 1, true), "bayat önbellek: kurulum tamamlandı")
 once_main = oku(DIZ .. "/main.lua")
 
 -- commit bulunamazsa dal adreslerine düşer; eski dosyalarla karışık kurulum yapmaz
 GITHUB[REF] = 403
-GITHUB[HAM .. "_meta.lua"] = 'return { version = "1.3.38" }\n'
+GITHUB[HAM .. "_meta.lua"] = 'return { version = "1.3.39" }\n'
 GITHUB[listeAdres("main")] = encode({ { type = "file", name = "_meta.lua", size = #GITHUB[HAM .. "_meta.lua"] },
   { type = "file", name = "main.lua", size = #GITHUB[HAM .. "main.lua"] } })
-fm:guncellemeKur("1.3.39")
+fm:guncellemeKur("1.3.40")
 kontrol(son("InfoMessage").text:find("henüz yeni sürümün dosyalarını vermiyor", 1, true) and oku(DIZ .. "/main.lua") == once_main,
   "dal adresi eski sürümü verince kurulum yapılmadı")
-depoKur("1.3.39", { ["main.lua"] = "return 25\n" })
+depoKur("1.3.40", { ["main.lua"] = "return 25\n" })
 GITHUB[REF] = 404
-fm:guncellemeKur("1.3.39")
+fm:guncellemeKur("1.3.40")
 kontrol(oku(DIZ .. "/main.lua") == "return 25\n", "commit bulunamayınca dal adresleriyle kuruldu")
 fm.settings:delSetting("guncelleme_kurulan")
 
 -- haftalık sessiz denetim
-depoKur("1.3.39", { ["main.lua"] = "return 3\n" })
+depoKur("1.3.40", { ["main.lua"] = "return 3\n" })
 fm.settings:saveSetting("guncelleme_son_denetim", os.time() - 2 * 24 * 3600)
 -- yalnızca bu adımdan sonra açılan kutulara bak (önceki bölümlerin kutusu kalabilir)
 local n0_67 = #gosterilen
 fm:onNetworkConnected(); calistir()
 local yeni67 = 0
-for i = n0_67 + 1, #gosterilen do if gosterilen[i]._tur == "ConfirmBox" and gosterilen[i].text:find("1.3.39", 1, true) then yeni67 = yeni67 + 1 end end
+for i = n0_67 + 1, #gosterilen do if gosterilen[i]._tur == "ConfirmBox" and gosterilen[i].text:find("1.3.40", 1, true) then yeni67 = yeni67 + 1 end end
 kontrol(yeni67 == 0, "iki gün önce denetlendiyse sormadı")
 fm.settings:saveSetting("guncelleme_son_denetim", os.time() - 8 * 24 * 3600)
 local n1_67 = #gosterilen
 fm:onNetworkConnected(); fm2:onNetworkConnected(); calistir()
 local sorular = 0
-for i = n1_67 + 1, #gosterilen do if gosterilen[i]._tur == "ConfirmBox" and gosterilen[i].text:find("1.3.39", 1, true) then sorular = sorular + 1 end end
+for i = n1_67 + 1, #gosterilen do if gosterilen[i]._tur == "ConfirmBox" and gosterilen[i].text:find("1.3.40", 1, true) then sorular = sorular + 1 end end
 kontrol(sorular == 1, "bir hafta geçince bir kez sordu (iki örnek açıkken bile)")
 kontrol(son("ConfirmBox").cancel_text == "Sonra", "sormadan kurmuyor")
 fm.settings:saveSetting("guncelleme_son_denetim", os.time() - 8 * 24 * 3600)
@@ -4899,8 +4899,8 @@ print("81) Ayar grupları, yazar adı, GitHub satırı, çevrimdışı kayıt ve
   kontrol(#m == 2 and m[1].text == "Gösterim" and m[2].text == "Paylaşım", "ayarlar Gösterim ve Paylaşım grubunda")
   kontrol(#m[1].sub_item_table == 7, "Gösterim grubunda 7 ayar")
   local paylasim = m[2].sub_item_table
-  kontrol(#paylasim == 4 and paylasim[4].text == "Görsel kartı" and #paylasim[4].sub_item_table == 5,
-    "Paylaşım grubunda Görsel kartı alt menüsü (5 seçenek)")
+  kontrol(#paylasim == 4 and paylasim[4].text == "Görsel kartı" and #paylasim[4].sub_item_table == 8,
+    "Paylaşım grubunda Görsel kartı alt menüsü (8 seçenek)")
 
   -- Yazar adı: kitap bilgisinden çekilir ve ayrı bir alanda saklanır
   local Api81 = p.Api
@@ -4929,6 +4929,8 @@ print("81) Ayar grupları, yazar adı, GitHub satırı, çevrimdışı kayıt ve
   end
   local q81 = { soz = "Yazar testi", kitap_id = "8801", kitap_sayfasi = "4", zaman = 1700000000 }
 
+  -- Kapak bu bölümün konusu değil: kapaksız kart (ağa çıkmadan) üretilir
+  ayarAc("Kapak yok")
   ayarAc("Yazar adını göster")
   p:alintiGorselPaylas(q81, false)
   local kapaliYazar = sonArg.yazar
@@ -4995,6 +4997,237 @@ print("81) Ayar grupları, yazar adı, GitHub satırı, çevrimdışı kayıt ve
   p.ui = eskiUi
   G_reader_settings:saveSetting("lastfile", eskiLast)
   YAN_DOSYALAR["/kobo/Kafka/Donusum.epub"] = nil
+end)()
+
+print("82) Kapaklı alıntı kartı: kapak kaynakları, önbellek, cihaz kapağı ve kitap sorma")
+;(function()
+  local _
+  local G82 = p.Gorsel
+  local Api82 = p.Api
+  local TW82 = require("ui/widget/textwidget")
+  local IW82 = require("ui/widget/imagewidget")
+  local eskiTW82, eskiIW82, eskiBoy82 = TW82.paintTo, IW82.paintTo, IW82.getSize
+  local yazilar82, kapaklar82
+  -- Çizilen metinleri ve kapakları topla; kapak {bb={_bos=true}} boyutsuz, {bb={_hata=true}} çizimde düşer
+  TW82.paintTo = function(self, _bb, x, y)
+    if yazilar82 then yazilar82[#yazilar82 + 1] = { text = self.text, x = x, y = y } end
+  end
+  IW82.paintTo = function(self, _bb, x, y)
+    if kapaklar82 then
+      if self.image and self.image._hata then error("çizim hatası") end
+      kapaklar82[#kapaklar82 + 1] = { x = x, y = y, w = self.width, h = self.height, dosya = self.file }
+    end
+  end
+  IW82.getSize = function(self)
+    if self.image and self.image._bos then return { w = 0, h = 0 } end
+    return { w = self.width, h = self.height }
+  end
+  -- Kartı üretir. Dönüş: yol, hata, kırpıldı, kapakYok, yazılar, kapaklar
+  local function uret82(a)
+    yazilar82, kapaklar82 = {}, {}
+    local ok, yol, hata, kirpildi, kapakYok = pcall(G82.kartYaz, a)
+    local y_, k_ = yazilar82, kapaklar82
+    yazilar82, kapaklar82 = nil, nil
+    if not ok then error(yol) end
+    return yol, hata, kirpildi, kapakYok, y_, k_
+  end
+  local function yaziBul(liste, metin)
+    for _, t in ipairs(liste) do if t.text == metin then return t end end
+  end
+
+  -- Kart yerleşimi: kapak alt sol köşede, kaynak satırı kapağın sağında
+  local yol, hata, _k, kapakYok, yz, kz = uret82({ soz = "Kısa bir alıntı.", kitap = "Kitap", sayfa = "3", kapak = { bb = {} } })
+  kontrol(yol ~= nil and hata == nil and not kapakYok, "kapaklı kart üretildi")
+  kontrol(#kz == 1 and kz[1].x == 110 and kz[1].y == 396 and kz[1].w == 160 and kz[1].h == 240,
+    "kapak alt sol köşeye 160×240 yerleşti (" .. (kz[1] and (kz[1].x .. "," .. kz[1].y) or "yok") .. ")")
+  local kaynak = yaziBul(yz, "Kitap, s. 3")
+  kontrol(kaynak and kaynak.x == 310 and kaynak.y == 396, "kaynak satırı kapağın sağında ve üst hizasında")
+
+  -- Ortalı: kaynak, kapağın sağındaki alanın ortasında
+  _, _, _, _, yz, kz = uret82({ soz = "Kısa bir alıntı.", kitap = "Kitap", sayfa = "3", hizalama = "orta", kapak = { bb = {} } })
+  kaynak = yaziBul(yz, "Kitap, s. 3")
+  kontrol(kaynak and kaynak.x == 546, "ortalı kaynak kapağın sağındaki alanın ortasında (" .. tostring(kaynak and kaynak.x) .. ")")
+
+  -- Kapaksız: kapak çizilmez, kaynak eski yerinde (kartın altında, sol kenarda)
+  yol, hata, _k, kapakYok, yz, kz = uret82({ soz = "Kısa bir alıntı.", kitap = "Kitap", sayfa = "3" })
+  kaynak = yaziBul(yz, "Kitap, s. 3")
+  kontrol(#kz == 0 and not kapakYok and kaynak and kaynak.x == 110 and kaynak.y == 396, "kapaksız kart eski yerleşimde")
+
+  -- Uzun alıntı kapaklıyken alıntı alanı sınırlı: kapak kartın altına taşmaz
+  local uzun = string.rep("uzun bir cümle ", 200)
+  _, _, _k, kapakYok, _, kz = uret82({ soz = uzun, kitap = "Kitap", kapak = { bb = {} } })
+  kontrol(_k == true and #kz == 1 and kz[1].y + kz[1].h <= 1190, "uzun alıntıda kapak alt sınırın içinde (" .. tostring(kz[1] and kz[1].y + kz[1].h) .. ")")
+
+  -- Dosyadan kapak
+  _, _, _, kapakYok, _, kz = uret82({ soz = "Kısa.", kapak = { file = "/tmp/ornek-kapak.jpg" } })
+  kontrol(#kz == 1 and kz[1].dosya == "/tmp/ornek-kapak.jpg" and not kapakYok, "dosyadan kapak çizildi")
+
+  -- Kapak yüklenemezse kart kapaksız üretilir ve kapakYok bildirilir
+  _, hata, _, kapakYok, yz, kz = uret82({ soz = "Kısa.", kitap = "K", kapak = { bb = { _bos = true } } })
+  kontrol(hata == nil and kapakYok == true and #kz == 0, "boyutsuz kapakta kart kapaksız üretildi")
+
+  -- Kapak çizimi düşerse kart kapaksız yeniden üretilir, kaynak yine görünür
+  yol, hata, _, kapakYok, yz, kz = uret82({ soz = "Kısa.", kitap = "K", kapak = { bb = { _hata = true } } })
+  kaynak = yaziBul(yz, "K")
+  kontrol(yol ~= nil and kapakYok == true and #kz == 0 and kaynak and kaynak.x == 110, "çizim hatasında kapaksız kart üretildi")
+
+  -- 1000Kitap kapağı: önbellekten ya da sunucudan, sonra önbellekte
+  local hedef = os.tmpname()
+  os.remove(hedef)
+  p.kapakOnbellekYolu = function() return hedef end
+  local istekSay, indirilen = 0, nil
+  local eskiKB82 = Api82.kitapBilgisi
+  Api82.kitapBilgisi = function()
+    istekSay = istekSay + 1
+    return { adi = "Ad", kapak = "https://ornek.test/kapak.jpg" }
+  end
+  p.kapakIndir = function(_, url, yol_)
+    indirilen = url
+    local f = io.open(yol_, "wb"); f:write(string.rep("J", 200)); f:close()
+    return true
+  end
+  local sonuc
+  local function cb82(k) sonuc = { k = k } end
+  p:kitapKapagi("9479", cb82)
+  kontrol(sonuc and sonuc.k and sonuc.k.file == hedef and istekSay == 1 and indirilen == "https://ornek.test/kapak.jpg",
+    "1000Kitap kapağı indirildi")
+  sonuc = nil
+  p:kitapKapagi("9479", cb82)
+  kontrol(sonuc and sonuc.k and sonuc.k.file == hedef and istekSay == 1, "önbellekteki kapak yeniden indirilmedi")
+  os.remove(hedef)
+  network.online = false
+  sonuc = nil
+  p:kitapKapagi("9479", cb82)
+  kontrol(sonuc and sonuc.k == nil and istekSay == 1, "çevrimdışıyken kapaksız devam edildi")
+  network.online = true
+  p.kapakIndir = function() return false end
+  sonuc = nil
+  p:kitapKapagi("9480", cb82)
+  kontrol(sonuc and sonuc.k == nil, "indirme başarısızsa kapaksız devam edildi")
+  Api82.kitapBilgisi = function() return { adi = "Ad" } end
+  sonuc = nil
+  p:kitapKapagi("9481", cb82)
+  kontrol(sonuc and sonuc.k == nil, "kapak adresi yoksa kapaksız devam edildi")
+  Api82.kitapBilgisi = eskiKB82
+  p.kapakIndir = nil
+  p.kapakOnbellekYolu = nil
+
+  -- Sunucu yanıtından kapak adresi: kapakGorseli.url, yoksa resim; yalnız http(s)
+  local eskiIstek82 = Api82.istek
+  local donen82
+  Api82.istek = function() return donen82 end
+  donen82 = { _sonuc = { kitap = { id = 9479, adi = "Kitap", kapakGorseli = { url = "https://ornek.test/a.jpg" } }, liste = {} } }
+  kontrol(Api82:kitapBilgisi("9479").kapak == "https://ornek.test/a.jpg", "kapak adresi kapakGorseli'den alındı")
+  donen82 = { _sonuc = { kitap = { id = 9479, adi = "Kitap", resim = "https://ornek.test/b.jpg" }, liste = {} } }
+  kontrol(Api82:kitapBilgisi("9479").kapak == "https://ornek.test/b.jpg", "kapakGorseli yoksa resim alanı kullanıldı")
+  donen82 = { _sonuc = { kitap = { id = 9479, adi = "Kitap", resim = "ftp://ornek" }, liste = {} } }
+  kontrol(Api82:kitapBilgisi("9479").kapak == nil, "http(s) dışındaki adres kabul edilmedi")
+  Api82.istek = eskiIstek82
+
+  -- Cihaz kapağı: eşlenmiş dosya, sonra seçilmiş dosya; yoksa kitap sorulur
+  local yolA = os.tmpname()
+  local fA = io.open(yolA, "wb"); fA:write("cihaz"); fA:close()
+  local eskiEkran82 = p._ekranKapak
+  p._ekranKapak = function(_, y) if y == yolA then return { cihaz = true } end return nil end
+  p.settings:saveSetting("kitap_dosyalari", { ["9479"] = yolA })
+  p.settings:saveSetting("kapak_dosyalari", {})
+  sonuc = nil
+  p:cihazKapagi("9479", cb82)
+  kontrol(sonuc and sonuc.k and sonuc.k.bb and sonuc.k.bb.cihaz, "kitabın eşlenmiş dosyasından kapak alındı")
+
+  p.settings:saveSetting("kitap_dosyalari", {})
+  local sorulan
+  p.kapakKitapSor = function(_, id, bitti) sorulan = id; bitti(nil) end
+  sonuc = nil
+  p:cihazKapagi("9479", cb82)
+  kontrol(sorulan == "9479" and sonuc and sonuc.k == nil, "eşlenmiş dosya yoksa kitap sorulur")
+  p.kapakKitapSor = nil
+
+  sonuc = nil
+  p:kapakSecildi("9479", yolA, cb82)
+  kontrol(sonuc and sonuc.k and sonuc.k.bb and p.settings:readSetting("kapak_dosyalari")["9479"] == yolA,
+    "seçilen dosyanın kapağı kullanıldı ve hatırlandı")
+  sorulan, sonuc = nil, nil
+  p:cihazKapagi("9479", cb82)
+  kontrol(sonuc and sonuc.k and sonuc.k.bb and sorulan == nil, "hatırlanan seçim sonraki kez sorulmadan kullanıldı")
+  sonuc = nil
+  p:kapakSecildi("9999", "/yok/dosya.epub", cb82)
+  kontrol(sonuc and sonuc.k == nil and p.settings:readSetting("kapak_dosyalari")["9999"] == nil,
+    "kapağı olmayan dosya seçilirse hatırlanmadı")
+
+  -- Cihaz kitapları: yalnız dosyası olanlar; kitap seçici menüsü
+  p.settings:saveSetting("eslesmeler", { [yolA] = { adi = "Deneme Kitabı" }, ["/yok/kitap.epub"] = { adi = "Yok" } })
+  local liste82 = p:cihazKitaplari()
+  kontrol(#liste82 == 1 and liste82[1].adi == "Deneme Kitabı" and liste82[1].yol == yolA, "cihaz kitapları yalnız dosyası olanları listeler")
+  sonuc = nil
+  p:kapakKitapSor("9479", cb82)
+  local menu82 = son("Menu")
+  kontrol(menu82 and #menu82.item_table == 1 and sonuc == nil, "kitap seçici menüsü cihaz kitaplarını gösterir")
+  if menu82 then menu82.onMenuSelect(menu82, menu82.item_table[1]) end
+  kontrol(sonuc and sonuc.k and sonuc.k.bb and sonuc.k.bb.cihaz and p.settings:readSetting("kapak_dosyalari")["9479"] == yolA,
+    "menüden seçilen kitabın kapağı alındı")
+  p.settings:saveSetting("eslesmeler", {})
+  sonuc = nil
+  p:kapakKitapSor("9479", cb82)
+  kontrol(sonuc and sonuc.k == nil, "cihazda kitap yoksa kapaksız devam edildi")
+  p._ekranKapak = eskiEkran82
+  os.remove(yolA)
+
+  -- Kaynak yönlendirmesi
+  local rota
+  p.kitapKapagi = function(_, _id, bitti) rota = "kitap"; bitti(nil) end
+  p.cihazKapagi = function(_, _id, bitti) rota = "cihaz"; bitti(nil) end
+  p:kapakCoz("9479", "kitap", function() end)
+  kontrol(rota == "kitap", "kaynak kitap: 1000Kitap akışı")
+  p:kapakCoz("9479", "cihaz", function() end)
+  kontrol(rota == "cihaz", "kaynak cihaz: cihaz akışı")
+  rota = nil
+  p:kapakCoz("9479", "yok", function() end)
+  kontrol(rota == nil, "kaynak yok: hiçbir akış çalışmaz")
+  p.kitapKapagi = nil
+  p.cihazKapagi = nil
+
+  -- Ayar menüsü: kapak kaynağı seçimi
+  local kart82 = p:alintiGorunumMenusu()[2].sub_item_table[4].sub_item_table
+  kontrol(kart82[1].text == "Kapak: 1000Kitap'tan" and kart82[2].text == "Kapak: cihazdaki dosyadan" and kart82[3].text == "Kapak yok",
+    "kapak seçenekleri Görsel kartı menüsünde")
+  kart82[2].callback()
+  kontrol(p:alintiDepo().gorunum.kart_kapak == "cihaz" and kart82[2].checked_func(), "kapak kaynağı cihaz olarak seçildi")
+
+  -- Paylaşım akışı: seçilen kaynak kapak akışına gider; kapak yoksa uyarı eklenir
+  local kaynakGiden, uyariGiden, kartArg82
+  local eskiKart82 = G82.kartYaz
+  G82.kartYaz = function(a) kartArg82 = a; return eskiKart82(a) end
+  p.gorselPaylasimBaslat = function(_, _yol, _kirp, uyari) uyariGiden = uyari end
+  local donenKapak
+  p.kapakCoz = function(_, _id, kaynak, bitti) kaynakGiden = kaynak; bitti(donenKapak) end
+  local q82 = { soz = "Kapak testi", kitap_id = "9479", kitap_sayfasi = "7", zaman = 1700000000 }
+
+  donenKapak = { bb = {} }
+  kaynakGiden, uyariGiden, kartArg82 = nil, "x", nil
+  p:alintiGorselPaylas(q82, false)
+  kontrol(kaynakGiden == "cihaz" and kartArg82.kapak == donenKapak and uyariGiden == nil, "kapak bulunduysa kartta kullanılır, uyarı yok")
+
+  kart82[3].callback()
+  donenKapak = nil
+  kaynakGiden, uyariGiden = nil, "x"
+  p:alintiGorselPaylas(q82, false)
+  kontrol(kaynakGiden == "yok" and uyariGiden == nil, "kapak yok seçiliyse uyarı gösterilmez")
+
+  kart82[1].callback()
+  kaynakGiden, uyariGiden = nil, nil
+  p:alintiGorselPaylas(q82, false)
+  kontrol(kaynakGiden == "kitap" and uyariGiden and uyariGiden:find("kapaksız", 1, true), "kapak alınamadıysa kapaksız kart ve uyarı")
+
+  G82.kartYaz = eskiKart82
+  p.gorselPaylasimBaslat = nil
+  p.kapakCoz = nil
+  kart82[1].callback()
+
+  -- Geri al
+  TW82.paintTo = eskiTW82
+  IW82.paintTo = eskiIW82
+  IW82.getSize = eskiBoy82
 end)()
 
 print(("\n%d hata"):format(hatalar))

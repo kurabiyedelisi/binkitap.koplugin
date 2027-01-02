@@ -358,6 +358,14 @@ function Api:kitapAra(sorgu)
     return sonuc
 end
 
+--- Kitabın kapak adresi (http/https); yoksa nil. Sunucuda kapakGorseli.url ile resim aynı adrese işaret eder.
+local function kapakAdresi(k)
+    local adres = type(k.kapakGorseli) == "table" and yazi(k.kapakGorseli.url) or ""
+    if adres == "" then adres = yazi(k.resim) end
+    if adres:match("^https?://") then return adres end
+    return nil
+end
+
 --- Kitap ayrıntısı: puan, okunma vb. ve basılı sayfa sayısı.
 function Api:kitapBilgisi(kitap_id)
     local data, err, tur = self:istek("GET", "kitaplar/kitapCek", { { "id", kitap_id } }, nil, false)
@@ -389,6 +397,7 @@ function Api:kitapBilgisi(kitap_id)
         inceleme = yazi(k.incelemeSayisiDuz),
         isbn = yazi(k.isbn),
         sayfa = tonumber(baski.sayfaSayisi) or tonumber(bul(data._sonuc, "sayfaSayisi")),
+        kapak = kapakAdresi(k),
     }
 end
 

@@ -12,6 +12,8 @@ G.PORTLAR = { 8765, 8766, 8767, 8768, 8769 }
 G.SURE = 120          -- saniye; kimse indirmezse bağlantı bu süreden sonra kapanır
 G.SOZ_EN_FAZLA = 1500 -- bayt; bundan uzun alıntı önce kısaltılır (sonra yazı küçülür, sığmazsa sona "…" konur)
 G.METIN_YUKSEKLIGI = 740
+G.METIN_YUKSEKLIGI_KAPAKLI = 620 -- kapak varken alıntı alanı; kapak ve kaynak satırı altta yer alır
+G.KAPAK_KUTU = { genislik = 160, yukseklik = 240 } -- kapak bu kutuya sığacak şekilde küçülür (oran korunur)
 G.BASLIK_YUKSEKLIGI = 560 -- okuma kartında kitap ya da seri adının en çok kaplayacağı yükseklik
 G.BOYLAR = { 54, 46, 40, 34, 30 } -- ana metin için denenen yazı boyutları, büyükten küçüğe
 G.GITHUB_ADRESI = "github.com/kurabiyedelisi/binkitap.koplugin"
@@ -157,6 +159,32 @@ local function tekSatirCiz(bb, metin, boy, x0, y, genislik, ortala, renk)
     yazi(bb, satir, boy, x, y, renk)
 end
 
+--- Kapak görselini yükler: {file = yol} ya da {bb = bitmap}. Yüklenemezse ya da boyutu yoksa nil.
+--- Dönüş: widget (getSize ve paintTo ile), nil ise kapaksız çizilir.
+local function kapakYukle(kapak)
+    if type(kapak) ~= "table" then return nil end
+    local ok, ImageWidget = pcall(require, "ui/widget/imagewidget")
+    if not ok or type(ImageWidget) ~= "table" then return nil end
+    local ayar = { width = G.KAPAK_KUTU.genislik, height = G.KAPAK_KUTU.yukseklik, scale_factor = 0 }
+    if kapak.bb then
+        ayar.image = kapak.bb
+        ayar.image_disposable = false
+    elseif kapak.file then
+        ayar.file = kapak.file
+        ayar.file_do_cache = false
+    else
+        return nil
+    end
+    local ok2, w = pcall(function() return ImageWidget:new(ayar) end)
+    if not ok2 or not w then return nil end
+    local ok3, boyut = pcall(function() return w:getSize() end)
+    if not ok3 or type(boyut) ~= "table" or not boyut.w or not boyut.h or boyut.w <= 0 or boyut.h <= 0 then
+        if w.free then pcall(w.free, w) end
+        return nil
+    end
+    return w
+end
+
 --- Alt bilgi: tarih sol altta, isteğe bağlı 1000Kitap filigranı sağ altta.
 local function altBilgi(bb, p, W, H, kenar, soluk)
     local Font = require("ui/font")
@@ -195,16 +223,39 @@ local function renkler(koyu)
     return Blitbuffer.COLOR_WHITE, Blitbuffer.COLOR_BLACK, Blitbuffer.COLOR_DARK_GRAY
 end
 
+--- Kapağı sol tarafa koyar; kaynak satırı kapağın sağında, kapağın üst hizasından başlayarak sarılır.
+local function kapakliKaynak(bb, kapak, kaynak, kenar, y, genislik, ortala, renk)
+    local Font = require("ui/font")
+    local boyut = kapak:getSize()
+    local kw, kh = boyut.w, boyut.h
+    kapak:paintTo(bb, kenar, y)
+    if kaynak == "" then return end
+    local aralik = satirAraligi(34)
+    local metinGen = genislik - kw - 40
+    local yuz = Font:getFace("cfont", 34)
+    local satirlar = sarmala(kaynak, yuz, metinGen)
+    local azami = math.max(1, math.floor(kh / aralik))
+    if #satirlar > azami then
+        for i = azami + 1, #satirlar do satirlar[i] = nil end
+        satirlar[azami] = sonaNokta(satirlar[azami], yuz, metinGen)
+    end
+    satirlariCiz(bb, { boy = 34, yuz = yuz, aralik = aralik, satirlar = satirlar }, kenar + kw + 40, y, metinGen, ortala, renk)
+end
+
 --- Alıntı kartını PNG olarak önbelleğe yazar.
---- p: soz, kitap, yazar (isteğe bağlı), sayfa, tarih, koyu, hizalama ("sol" ya da "orta"), filigran.
---- Dönüş: dosya yolu, nil, kirpildi (alıntı kısaltıldıysa) ya da nil, hata metni.
+--- p: soz, kitap, yazar (isteğe bağlı), sayfa, tarih, koyu, hizalama ("sol" ya da "orta"), filigran, github,
+---    kapak (isteğe bağlı: {file = yol} ya da {bb = bitmap}).
+--- Dönüş: dosya yolu, nil, kirpildi (alıntı kısaltıldıysa), kapakYok (kapak istendi ama çizilemedi) ya da nil, hata metni.
 function G.kartYaz(p)
     local Blitbuffer = require("ffi/blitbuffer")
-    local Font = require("ui/font")
     local W, H, kenar = G.GENISLIK, G.YUKSEKLIK, G.KENAR
     local zemin, ana, soluk = renkler(p.koyu and true or false)
     local genislik = W - 2 * kenar
     local ortala = p.hizalama == "orta"
+
+    local kapak = kapakYukle(p.kapak)
+    local kapakli = kapak ~= nil
+    local kapakYok = p.kapak ~= nil and not kapakli
 
     local metin = (tostring(p.soz or ""):gsub("%s+", " "))
     local kirpildi = false
@@ -212,7 +263,7 @@ function G.kartYaz(p)
         metin = utf8Kes(metin, G.SOZ_EN_FAZLA)
         kirpildi = true
     end
-    local yer = yerlestir(metin, genislik, G.METIN_YUKSEKLIGI)
+    local yer = yerlestir(metin, genislik, kapakli and G.METIN_YUKSEKLIGI_KAPAKLI or G.METIN_YUKSEKLIGI)
     if yer.kirpildi then kirpildi = true end
 
     local bb = Blitbuffer.new(W, H, Blitbuffer.TYPE_BB8)
@@ -231,14 +282,26 @@ function G.kartYaz(p)
     if p.sayfa and p.sayfa ~= "" then
         kaynak = (kaynak ~= "" and (kaynak .. ", ") or "") .. "s. " .. tostring(p.sayfa)
     end
-    if kaynak ~= "" then
+    if kapakli then
+        local ok = pcall(kapakliKaynak, bb, kapak, kaynak, kenar, cizgiY + 40, genislik, ortala, ana)
+        if kapak.free then pcall(kapak.free, kapak) end
+        if not ok then
+            -- Kapak çizimi beklenmedik biçimde düşerse kart kapaksız, en baştan üretilir.
+            if bb.free then bb:free() end
+            local kapaksiz = {}
+            for anahtar, deger in pairs(p) do kapaksiz[anahtar] = deger end
+            kapaksiz.kapak = nil
+            local yol, hata, kirpildi2 = G.kartYaz(kapaksiz)
+            return yol, hata, kirpildi2, true
+        end
+    elseif kaynak ~= "" then
         tekSatirCiz(bb, kaynak, 34, kenar, cizgiY + 40, genislik, ortala, ana)
     end
     altBilgi(bb, p, W, H, kenar, soluk)
 
     local yol, hata = pngYaz(bb)
     if not yol then return nil, hata end
-    return yol, nil, kirpildi
+    return yol, nil, kirpildi, kapakYok
 end
 
 --- Okuma durumu kartı: etiket, başlık (kitap ya da seri), yazar, ilerleme çubuğu ve isteğe bağlı seri satırı.

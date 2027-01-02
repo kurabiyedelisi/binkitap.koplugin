@@ -68,6 +68,14 @@ local function bayrak(v, varsayilan)
     return v == true
 end
 
+--- Dosya cihazda var mı (okunabiliyorsa).
+local function dosyaVarMi(yol)
+    if type(yol) ~= "string" or yol == "" then return false end
+    local f = io.open(yol, "rb")
+    if f then f:close() return true end
+    return false
+end
+
 local function gorunumAl(d)
     local g = d.gorunum or {}
     local b = g.bilgi or {}
@@ -79,6 +87,8 @@ local function gorunumAl(d)
         kart_hizalama = g.kart_hizalama == "orta" and "orta" or "sol",
         kart_filigran = bayrak(g.kart_filigran, false),
         kart_github = bayrak(g.kart_github, false),
+        -- Kapak kaynağı: 1000Kitap'tan (varsayılan), kitabın cihazdaki dosyasından ya da kapaksız.
+        kart_kapak = (g.kart_kapak == "cihaz" or g.kart_kapak == "yok") and g.kart_kapak or "kitap",
         -- Paylaş düğmesi: metin (QR), görsel ya da her seferinde sor.
         paylasim = (g.paylasim == "metin" or g.paylasim == "gorsel") and g.paylasim or "sor",
         bilgi = {
@@ -544,28 +554,175 @@ return function(BinKitap)
         UIManager:show(dlg)
     end
 
+    --- Kapak önbellek dosyası (1000Kitap'tan indirilen). Kitap kimliği dosya adına yalnız rakam ve harf olarak girer.
+    function BinKitap:kapakOnbellekYolu(kitap_id)
+        local temiz = (tostring(kitap_id or ""):gsub("[^%w]", ""))
+        return DataStorage:getDataDir() .. "/cache/binkitap-kapak-" .. temiz .. ".jpg"
+    end
+
+    --- Kapağı adresinden indirir. Önce geçici dosyaya yazar, sonra adı değişir; başarılıysa true.
+    function BinKitap:kapakIndir(url, hedef)
+        local ltn12 = require("ltn12")
+        local socket = require("socket")
+        local socketutil = require("socketutil")
+        local http = require("socket.http")
+        local ok_https, https = pcall(require, "ssl.https")
+        local parcalar = {}
+        local reqt = {
+            url = url,
+            method = "GET",
+            headers = { ["user-agent"] = "binkitap.koplugin", ["accept"] = "image/*" },
+            sink = ltn12.sink.table(parcalar),
+        }
+        local requester = (ok_https and url:sub(1, 6) == "https:") and https or http
+        socketutil:set_timeout(15, 60)
+        local ok, code = pcall(function()
+            return socket.skip(1, requester.request(reqt))
+        end)
+        socketutil:reset_timeout()
+        if not ok or type(code) ~= "number" or code ~= 200 then return false end
+        local veri = table.concat(parcalar)
+        if #veri < 100 then return false end
+        local f = io.open(hedef .. ".part", "wb")
+        if not f then return false end
+        f:write(veri)
+        f:close()
+        return os.rename(hedef .. ".part", hedef) ~= nil
+    end
+
+    --- 1000Kitap kapağı: önbellekte varsa oradan, yoksa kitabın kapak adresinden indirilir.
+    --- bitti({file = yol}) ya da bitti(nil).
+    function BinKitap:kitapKapagi(kitap_id, bitti)
+        local yol = self:kapakOnbellekYolu(kitap_id)
+        if dosyaVarMi(yol) then return bitti({ file = yol }) end
+        if not NetworkMgr:isOnline() then return bitti(nil) end
+        local bilgi = Api:kitapBilgisi(kitap_id)
+        local adres = bilgi and bilgi.kapak
+        if not adres or not self:kapakIndir(adres, yol) then return bitti(nil) end
+        bitti({ file = yol })
+    end
+
+    --- Cihazdaki kapak: önce bu kitap için seçilmiş dosya, sonra kitaplığa eşlenmiş dosya denenir.
+    --- Bulunamazsa kitabın cihazdaki hangi kitap olduğu sorulur.
+    function BinKitap:cihazKapagi(kitap_id, bitti)
+        local anahtar = tostring(kitap_id)
+        local secilen = (self.settings:readSetting("kapak_dosyalari") or {})[anahtar]
+        local eslesen = (self.settings:readSetting("kitap_dosyalari") or {})[anahtar]
+        local adaylar = {}
+        if secilen then adaylar[#adaylar + 1] = secilen end
+        if eslesen and eslesen ~= secilen then adaylar[#adaylar + 1] = eslesen end
+        for _i, yol in ipairs(adaylar) do
+            local bb = dosyaVarMi(yol) and self:_ekranKapak(yol, false) or nil
+            if bb then return bitti({ bb = bb }) end
+        end
+        self:kapakKitapSor(kitap_id, bitti)
+    end
+
+    --- Cihazda bilinen kitaplar: önce kitaplığa eşlenmiş dosyalar, sonra son açılanlar. Dosyası olmayanlar atlanır.
+    function BinKitap:cihazKitaplari()
+        local liste, gorulen = {}, {}
+        local function ekle(yol, ad)
+            if type(yol) ~= "string" or yol == "" or gorulen[yol] or not dosyaVarMi(yol) then return end
+            gorulen[yol] = true
+            liste[#liste + 1] = { yol = yol, adi = ad or (yol:match("([^/]+)$") or yol) }
+        end
+        for yol, k in pairs(self.settings:readSetting("eslesmeler") or {}) do
+            ekle(yol, type(k) == "table" and k.adi or nil)
+        end
+        local okRH, RH = pcall(require, "readhistory")
+        if okRH and type(RH) == "table" and type(RH.hist) == "table" then
+            for _i, o in ipairs(RH.hist) do
+                if type(o) == "table" then ekle(o.file, (type(o.text) == "string" and o.text ~= "") and o.text or nil) end
+            end
+        end
+        table.sort(liste, function(a, b) return a.adi < b.adi end)
+        return liste
+    end
+
+    --- Kitabın cihazdaki dosyası bulunamadığında kullanıcıya cihazdaki kitapları gösterip birini seçtirir.
+    --- Vazgeçilirse ya da liste boşsa bitti(nil) ile kapaksız devam edilir.
+    function BinKitap:kapakKitapSor(kitap_id, bitti)
+        local liste = self:cihazKitaplari()
+        if #liste == 0 then
+            UIManager:show(InfoMessage:new{ text = _("Cihazda kapak için kullanılabilecek kitap bulunamadı."), timeout = 6 })
+            return bitti(nil)
+        end
+        local items = {}
+        for _i, k in ipairs(liste) do items[#items + 1] = { text = k.adi, veri = k.yol } end
+        local menu
+        local secildi = false
+        menu = Menu:new{
+            title = _("Bu alıntının kitabı hangisi?"),
+            item_table = items,
+            covers_fullscreen = true,
+            is_borderless = true,
+            is_popout = false,
+            onMenuSelect = function(_m, item)
+                secildi = true
+                UIManager:close(menu)
+                self:kapakSecildi(kitap_id, item.veri, bitti)
+                return true
+            end,
+            close_callback = function()
+                UIManager:close(menu)
+                if not secildi then bitti(nil) end
+            end,
+        }
+        UIManager:show(menu)
+    end
+
+    --- Seçilen dosyanın kapağını alır. Kapak bulunursa seçim bu kitap için hatırlanır.
+    function BinKitap:kapakSecildi(kitap_id, yol, bitti)
+        local bb = self:_ekranKapak(yol, false)
+        if not bb then
+            UIManager:show(InfoMessage:new{ text = _("Bu dosyanın kapağı bulunamadı."), timeout = 6 })
+            return bitti(nil)
+        end
+        local secilen = self.settings:readSetting("kapak_dosyalari") or {}
+        secilen[tostring(kitap_id)] = yol
+        self.settings:saveSetting("kapak_dosyalari", secilen)
+        self.settings:flush()
+        bitti({ bb = bb })
+    end
+
+    --- Kart için kapağı kaynağa göre hazırlar. bitti(kapak) — kapak {file=...}, {bb=...} ya da nil (kapaksız).
+    function BinKitap:kapakCoz(kitap_id, kaynak, bitti)
+        if kaynak == "yok" or kitap_id == nil or kitap_id == "" then return bitti(nil) end
+        if kaynak == "cihaz" then return self:cihazKapagi(kitap_id, bitti) end
+        return self:kitapKapagi(kitap_id, bitti)
+    end
+
     --- Alıntıdan estetik bir PNG kartı üretir ve telefona bağlantısını QR olarak verir.
+    --- Kapak seçilen kaynaktan alınır; alınamazsa kart kapaksız üretilir ve bunu belirten not eklenir.
     function BinKitap:alintiGorselPaylas(q, koyu)
         if not BinKitap.Gorsel then
             return UIManager:show(InfoMessage:new{ text = _("Görsel modülü yüklenemedi."), timeout = 6 })
         end
         local d = depoAl()
         local g = gorunumAl(d)
-        local yol, hata, kirpildi = BinKitap.Gorsel.kartYaz({
-            soz = q.soz,
-            kitap = kitapAdi(d, q.kitap_id),
-            yazar = g.kart_yazar and kitapYazari(d, q.kitap_id) or nil,
-            sayfa = q.kitap_sayfasi,
-            tarih = zamanMetni(q.zaman),
-            koyu = koyu,
-            hizalama = g.kart_hizalama,
-            filigran = g.kart_filigran,
-            github = g.kart_github,
-        })
-        if not yol then
-            return UIManager:show(InfoMessage:new{ text = T(_("Görsel hazırlanamadı: %1"), tostring(hata)), timeout = 8 })
+        local function hazirla(kapak)
+            local yol, hata, kirpildi, kapakYok = BinKitap.Gorsel.kartYaz({
+                soz = q.soz,
+                kitap = kitapAdi(d, q.kitap_id),
+                yazar = g.kart_yazar and kitapYazari(d, q.kitap_id) or nil,
+                sayfa = q.kitap_sayfasi,
+                tarih = zamanMetni(q.zaman),
+                koyu = koyu,
+                hizalama = g.kart_hizalama,
+                filigran = g.kart_filigran,
+                github = g.kart_github,
+                kapak = kapak,
+            })
+            if not yol then
+                return UIManager:show(InfoMessage:new{ text = T(_("Görsel hazırlanamadı: %1"), tostring(hata)), timeout = 8 })
+            end
+            local uyari
+            if g.kart_kapak ~= "yok" and (not kapak or kapakYok) then
+                uyari = _("Kapak bulunamadı; kart kapaksız hazırlandı.")
+            end
+            self:gorselPaylasimBaslat(yol, kirpildi, uyari)
         end
-        self:gorselPaylasimBaslat(yol, kirpildi)
+        self:kapakCoz(q.kitap_id, g.kart_kapak, hazirla)
     end
 
     --- Okunan kitabın bilgileri: açık kitap ya da son okunan kitap. Dönüş: tablo ya da nil (kitap yoksa).
@@ -728,10 +885,13 @@ return function(BinKitap)
     end
 
     --- Görseli (PNG) telefona geçici bağlantıyla verir.
-    function BinKitap:gorselPaylasimBaslat(yol, kirpildi)
+    function BinKitap:gorselPaylasimBaslat(yol, kirpildi, uyari)
         local ipucu = _("Telefonun kamerasıyla okut; açılan bağlantıdan görseli indir. Telefon bu cihazla aynı Wi‑Fi'de olmalı. Kapatınca bağlantı geçersiz olur.")
         if kirpildi then
             ipucu = ipucu .. "\n\n" .. _("Alıntı görselde kısaltıldı (sonuna … kondu). Tam metin için \"Metin (QR)\" seçeneğini kullan.")
+        end
+        if uyari then
+            ipucu = ipucu .. "\n\n" .. uyari
         end
         return self:dosyaPaylasimBaslat(yol, {
             icerik = "image/png",
@@ -950,6 +1110,9 @@ return function(BinKitap)
         }
         -- Görsel kartı: yalnızca PNG kartında geçen seçenekler (hepsi isteğe bağlı).
         local kart = {
+            secim("kart_kapak", "kitap", _("Kapak: 1000Kitap'tan")),
+            secim("kart_kapak", "cihaz", _("Kapak: cihazdaki dosyadan")),
+            secim("kart_kapak", "yok", _("Kapak yok")),
             bayrakOnay("kart_yazar", _("Yazar adını göster")),
             secim("kart_hizalama", "sol", _("Hizalama: sola")),
             secim("kart_hizalama", "orta", _("Hizalama: ortaya")),

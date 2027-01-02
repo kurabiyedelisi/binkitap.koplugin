@@ -3,6 +3,15 @@
 -- indirip boş bir ortamda okur, bu yüzden burada kod çalıştırılmaz.
 return {
     {
+        surum = "1.3.39",
+        maddeler = {
+            "Görsel kartına kitap kapağı eklenebilir. Varsayılan kapak 1000Kitap'tan alınır.",
+            "Kapak kaynağı Paylaşım › Görsel kartı menüsünden seçilir: 1000Kitap kapağı, cihazdaki dosyanın kapağı ya da kapaksız.",
+            "Cihazda kapak için kitabın dosyası bulunamazsa hangi kitap olduğu sorulur; yaptığın seçim bir sonraki seferde hatırlanır.",
+            "Kapak bir kez indirilince cihazda saklanır. İnternet yoksa kart kapaksız hazırlanır ve bunu belirten bir not çıkar.",
+        },
+    },
+    {
         surum = "1.3.38",
         maddeler = {
             "Alıntı ayarları iki gruba ayrıldı: Gösterim (alıntının okuma ekranındaki görünümü) ve Paylaşım (QR, görsel ve görsel kartı seçenekleri).",
