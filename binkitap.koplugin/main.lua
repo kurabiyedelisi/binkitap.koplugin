@@ -2394,6 +2394,7 @@ function BinKitap:ogeGonder(oge)
         })
         if sonuc and self.sonAlintiKaydet then self:sonAlintiKaydet(oge) end
         if sonuc then self:gonderilenAlintiKaydet(oge, sonuc) end
+        if sonuc and self.cevrimdisiAlintiKaydet then self:cevrimdisiAlintiKaydet(oge, sonuc) end
         return sonuc, err, tur
     elseif oge.tur == "ozel_not" then
         local sonuc, err, tur = Api:ozelNotEkle(oge.kitap_id, oge.metin, oge.anahtar)
@@ -3866,6 +3867,11 @@ function BinKitap:menuOgeleri()
         text = _("Kayıtlı alıntılarım"),
         help_text = _("Kayıtlı alıntılara kitap kitap bakarsın; dokununca alıntı ayrı bir ekranda açılır. İnternet gerekmez."),
         callback = function() self:kayitliKitaplar() end,
+    }
+    ogeler[#ogeler + 1] = {
+        text = _("Okuma kartı paylaş"),
+        help_text = _("Şu an okuduğun kitabın ya da mevcut serinin estetik bir görselini telefona gönderir. Arka planı ve içeriği ayarlardan seçersin."),
+        callback = function() self:okumaKartiSor() end,
     }
     ogeler[#ogeler + 1] = {
         text = _("Favori alıntılarım"),

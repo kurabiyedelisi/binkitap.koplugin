@@ -570,6 +570,16 @@ end
 package.preload["ui/geometry"] = function() return { new = function(_, o) return o end } end
 package.preload["ui/gesturerange"] = function() return { new = function(_, o) return o end } end
 package.preload["ui/font"] = function() return { getFace = function(_, ad, boy) return { name = ad, size = boy or 18 } end } end
+-- Ölçüm: her karakter yazı boyunun yarısı kadar (gerçek yazı tipi yerine sabit, tekrarlanabilir genişlik)
+package.preload["ui/rendertext"] = function()
+  local R = {}
+  function R:sizeUtf8Text(x, _genislik, yuz, metin)
+    local n = 0
+    for _ in tostring(metin or ""):gmatch("[\1-\127\194-\244][\128-\191]*") do n = n + 1 end
+    return { x = x + math.floor(n * (yuz.size or 18) * 0.5 + 0.5), y_top = 0, y_bottom = 0 }
+  end
+  return R
+end
 package.preload["ui/size"] = function()
   return { padding = { fullscreen = 15, small = 2, large = 10 }, border = { thin = 1 }, line = { thick = 2 },
            span = { horizontal_default = 10, vertical_large = 5, vertical_default = 2 } }
@@ -1280,13 +1290,13 @@ fm.settings:saveSetting("kitapliga_ekle", nil)
 do
 print("28) GitHub'dan güncelleme")
 local G = Plugin._guncelleme
-kontrol(Plugin.SURUM == "1.3.37", "sürüm _meta.lua'dan okundu: " .. tostring(Plugin.SURUM))
+kontrol(Plugin.SURUM == "1.3.38", "sürüm _meta.lua'dan okundu: " .. tostring(Plugin.SURUM))
 kontrol(G.dahaYeni("1.2.30", "1.2.9") and G.dahaYeni("1.3", "1.2.9") and not G.dahaYeni("1.3.22", "1.3.22")
   and not G.dahaYeni("1.3.21", "1.3.22"), "sürüm karşılaştırma sayıyla yapılıyor")
 local ayar_ogeleri = fm:ayarlarMenusu()
 local gun_oge = derinBul(ayar_ogeleri, function(o) return o.text and o.text:find("^Güncellemeleri denetle") end)
 local oto_oge = derinBul(ayar_ogeleri, function(o) return o.text == "Haftada bir kendiliğinden denetle" end)
-kontrol(gun_oge and gun_oge.text == "Güncellemeleri denetle (sürüm 1.3.37)" and oto_oge and oto_oge.checked_func(),
+kontrol(gun_oge and gun_oge.text == "Güncellemeleri denetle (sürüm 1.3.38)" and oto_oge and oto_oge.checked_func(),
   "ayarlarda denetle düğmesi ve varsayılan açık haftalık denetim")
 
 local DIZ = GERCEK .. "/binkitap.koplugin"
@@ -1294,7 +1304,7 @@ gercek_lfs.mkdir(GERCEK); gercek_lfs.mkdir(DIZ)
 local function yaz(yol, m) local h = assert(io.open(yol, "wb")); h:write(m); h:close() end
 local function oku(yol) local h = io.open(yol, "rb"); if not h then return nil end; local m = h:read("*a"); h:close(); return m end
 yaz(DIZ .. "/main.lua", "-- eski main\n")
-yaz(DIZ .. "/_meta.lua", 'return { version = "1.3.37" }\n')
+yaz(DIZ .. "/_meta.lua", 'return { version = "1.3.38" }\n')
 yaz(DIZ .. "/ayar.lua", 'return { oturum_kodu = "GIZLI" }\n')
 fm.path = DIZ
 
@@ -1324,25 +1334,25 @@ local function depoKur(surum, dosyalar, bozuk)
   GITHUB[listeAdres("main")] = encode(liste)
 end
 
-depoKur("1.3.37", { ["main.lua"] = "-- aynı\n" })
+depoKur("1.3.38", { ["main.lua"] = "-- aynı\n" })
 fm:guncellemeDenetle(false)
-kontrol(son("InfoMessage").text == "En son sürümü kullanıyorsun (1.3.37).", "güncel: " .. son("InfoMessage").text)
+kontrol(son("InfoMessage").text == "En son sürümü kullanıyorsun (1.3.38).", "güncel: " .. son("InfoMessage").text)
 kontrol(fm.settings:readSetting("guncelleme_son_denetim") == os.time(), "denetim zamanı kaydedildi")
 
 GITHUB[depo.ham .. "_meta.lua"] = 503
 fm:guncellemeDenetle(false)
 kontrol(son("InfoMessage").text:find("HTTP 503", 1, true) ~= nil, "hata gösterildi: " .. son("InfoMessage").text)
 
-depoKur("1.3.38", { ["main.lua"] = "-- yeni main\nreturn 1\n", ["binkitap_yeni.lua"] = "return {}\n", ["ayar.lua"] = "return { oturum_kodu = \"SIFIRLANDI\" }\n",
-  ["binkitap_yenilikler.lua"] = 'return { { surum = "1.3.38", maddeler = { "Yeni şey bir", "Yeni şey iki" } }, { surum = "1.3.37", maddeler = { "Eski şey" } } }\n' })
+depoKur("1.3.39", { ["main.lua"] = "-- yeni main\nreturn 1\n", ["binkitap_yeni.lua"] = "return {}\n", ["ayar.lua"] = "return { oturum_kodu = \"SIFIRLANDI\" }\n",
+  ["binkitap_yenilikler.lua"] = 'return { { surum = "1.3.39", maddeler = { "Yeni şey bir", "Yeni şey iki" } }, { surum = "1.3.38", maddeler = { "Eski şey" } } }\n' })
 fm:guncellemeDenetle(false)
 local gk = son("ConfirmBox")
-kontrol(gk and gk.text:find("yeni sürümü var: 1.3.38 (sendeki 1.3.37)", 1, true) ~= nil, "yeni sürüm soruldu")
+kontrol(gk and gk.text:find("yeni sürümü var: 1.3.39 (sendeki 1.3.38)", 1, true) ~= nil, "yeni sürüm soruldu")
 kontrol(gk.text:find("Yenilikler:\n• Yeni şey bir\n• Yeni şey iki", 1, true) and not gk.text:find("Eski şey", 1, true),
   "onay penceresinde yalnızca yeni sürümün notları: " .. gk.text:gsub("\n", " / "))
 gk.ok_callback()
 kontrol(oku(DIZ .. "/main.lua") == "-- yeni main\nreturn 1\n" and oku(DIZ .. "/binkitap_yeni.lua") == "return {}\n"
-  and oku(DIZ .. "/_meta.lua"):find("1.3.38", 1, true), "yeni dosyalar yerinde")
+  and oku(DIZ .. "/_meta.lua"):find("1.3.39", 1, true), "yeni dosyalar yerinde")
 kontrol(oku(DIZ .. "/ayar.lua") == 'return { oturum_kodu = "GIZLI" }\n', "ayar.lua'ya dokunulmadı")
 local ayar_istendi = false
 local sabit_indirme, dal_indirme = false, false
@@ -1355,69 +1365,69 @@ kontrol(sabit_indirme and not dal_indirme, "dosyalar commit'e sabit adresten ind
 kontrol(not ayar_istendi, "depodaki ayar.lua indirilmedi bile")
 kontrol(oku(DIZ .. "/.yedek/main.lua") == "-- eski main\n", "eski sürüm .yedek'te")
 kontrol(gercek_lfs.attributes(DIZ .. "/.guncelleme/main.lua", "mode") == nil, "geçici klasörde dosya kalmadı")
-kontrol(son("Restart") and son("Restart").text:find("1.3.38", 1, true), "yeniden başlatma istendi")
-kontrol(fm.settings:readSetting("guncelleme_kurulan") == "1.3.38", "kurulan sürüm kaydedildi")
+kontrol(son("Restart") and son("Restart").text:find("1.3.39", 1, true), "yeniden başlatma istendi")
+kontrol(fm.settings:readSetting("guncelleme_kurulan") == "1.3.39", "kurulan sürüm kaydedildi")
 fm:guncellemeDenetle(false)
-kontrol(son("InfoMessage").text:find("1.3.38 zaten indirildi", 1, true) ~= nil, "yeniden başlatmadan önce tekrar sormuyor")
+kontrol(son("InfoMessage").text:find("1.3.39 zaten indirildi", 1, true) ~= nil, "yeniden başlatmadan önce tekrar sormuyor")
 
 local once_main = oku(DIZ .. "/main.lua")
-depoKur("1.3.38", { ["main.lua"] = "bu lua değil (\n" })
-fm:guncellemeKur("1.3.38")
+depoKur("1.3.39", { ["main.lua"] = "bu lua değil (\n" })
+fm:guncellemeKur("1.3.39")
 kontrol(son("InfoMessage").text:find("main.lua bozuk", 1, true) and oku(DIZ .. "/main.lua") == once_main,
   "bozuk dosya: hiçbir şey değişmedi")
-depoKur("1.3.38", { ["main.lua"] = "return 2\n" }, { boyut = "main.lua" })
-fm:guncellemeKur("1.3.38")
+depoKur("1.3.39", { ["main.lua"] = "return 2\n" }, { boyut = "main.lua" })
+fm:guncellemeKur("1.3.39")
 kontrol(son("InfoMessage").text:find("main.lua tam inmedi", 1, true) and son("InfoMessage").text:find("birkaç dakika sonra", 1, true)
   and oku(DIZ .. "/main.lua") == once_main, "eksik indirme: hiçbir şey değişmedi")
-depoKur("1.3.38", { ["main.lua"] = "return 2\n", ["resimler"] = "x" }, { klasor = "resimler" })
-fm:guncellemeKur("1.3.38")
+depoKur("1.3.39", { ["main.lua"] = "return 2\n", ["resimler"] = "x" }, { klasor = "resimler" })
+fm:guncellemeKur("1.3.39")
 kontrol(son("InfoMessage").text:find("elle kurulmalı", 1, true) and oku(DIZ .. "/main.lua") == once_main,
   "yeni klasör içeren sürüm otomatik kurulmadı")
 
 -- yayından hemen sonra: dal adresleri (ham önbellek) hâlâ eski dosyaları veriyor
-depoKur("1.3.38", { ["main.lua"] = "return 24\n", ["binkitap_yenilikler.lua"] = 'return { { surum = "1.3.38", maddeler = { "Dört" } } }\n' })
-GITHUB[HAM .. "_meta.lua"] = 'return { version = "1.3.37" }\n'
+depoKur("1.3.39", { ["main.lua"] = "return 24\n", ["binkitap_yenilikler.lua"] = 'return { { surum = "1.3.39", maddeler = { "Dört" } } }\n' })
+GITHUB[HAM .. "_meta.lua"] = 'return { version = "1.3.38" }\n'
 GITHUB[HAM .. "main.lua"] = "-- yeni main\nreturn 1\n"
 GITHUB[HAM .. "binkitap_yenilikler.lua"] = 'return {}\n'
 fm.settings:delSetting("guncelleme_kurulan")
 fm:guncellemeDenetle(false)
 local bk = son("ConfirmBox")
-kontrol(bk and bk.text:find("yeni sürümü var: 1.3.38", 1, true) and bk.text:find("• Dört", 1, true),
+kontrol(bk and bk.text:find("yeni sürümü var: 1.3.39", 1, true) and bk.text:find("• Dört", 1, true),
   "bayat önbellekte bile yeni sürüm ve notları görüldü")
 bk.ok_callback()
-kontrol(oku(DIZ .. "/main.lua") == "return 24\n" and oku(DIZ .. "/_meta.lua"):find("1.3.38", 1, true),
+kontrol(oku(DIZ .. "/main.lua") == "return 24\n" and oku(DIZ .. "/_meta.lua"):find("1.3.39", 1, true),
   "bayat önbellek: commit'e sabit dosyalar kuruldu")
-kontrol(son("Restart") and son("Restart").text:find("1.3.38", 1, true), "bayat önbellek: kurulum tamamlandı")
+kontrol(son("Restart") and son("Restart").text:find("1.3.39", 1, true), "bayat önbellek: kurulum tamamlandı")
 once_main = oku(DIZ .. "/main.lua")
 
 -- commit bulunamazsa dal adreslerine düşer; eski dosyalarla karışık kurulum yapmaz
 GITHUB[REF] = 403
-GITHUB[HAM .. "_meta.lua"] = 'return { version = "1.3.37" }\n'
+GITHUB[HAM .. "_meta.lua"] = 'return { version = "1.3.38" }\n'
 GITHUB[listeAdres("main")] = encode({ { type = "file", name = "_meta.lua", size = #GITHUB[HAM .. "_meta.lua"] },
   { type = "file", name = "main.lua", size = #GITHUB[HAM .. "main.lua"] } })
-fm:guncellemeKur("1.3.38")
+fm:guncellemeKur("1.3.39")
 kontrol(son("InfoMessage").text:find("henüz yeni sürümün dosyalarını vermiyor", 1, true) and oku(DIZ .. "/main.lua") == once_main,
   "dal adresi eski sürümü verince kurulum yapılmadı")
-depoKur("1.3.38", { ["main.lua"] = "return 25\n" })
+depoKur("1.3.39", { ["main.lua"] = "return 25\n" })
 GITHUB[REF] = 404
-fm:guncellemeKur("1.3.38")
+fm:guncellemeKur("1.3.39")
 kontrol(oku(DIZ .. "/main.lua") == "return 25\n", "commit bulunamayınca dal adresleriyle kuruldu")
 fm.settings:delSetting("guncelleme_kurulan")
 
 -- haftalık sessiz denetim
-depoKur("1.3.38", { ["main.lua"] = "return 3\n" })
+depoKur("1.3.39", { ["main.lua"] = "return 3\n" })
 fm.settings:saveSetting("guncelleme_son_denetim", os.time() - 2 * 24 * 3600)
 -- yalnızca bu adımdan sonra açılan kutulara bak (önceki bölümlerin kutusu kalabilir)
 local n0_67 = #gosterilen
 fm:onNetworkConnected(); calistir()
 local yeni67 = 0
-for i = n0_67 + 1, #gosterilen do if gosterilen[i]._tur == "ConfirmBox" and gosterilen[i].text:find("1.3.38", 1, true) then yeni67 = yeni67 + 1 end end
+for i = n0_67 + 1, #gosterilen do if gosterilen[i]._tur == "ConfirmBox" and gosterilen[i].text:find("1.3.39", 1, true) then yeni67 = yeni67 + 1 end end
 kontrol(yeni67 == 0, "iki gün önce denetlendiyse sormadı")
 fm.settings:saveSetting("guncelleme_son_denetim", os.time() - 8 * 24 * 3600)
 local n1_67 = #gosterilen
 fm:onNetworkConnected(); fm2:onNetworkConnected(); calistir()
 local sorular = 0
-for i = n1_67 + 1, #gosterilen do if gosterilen[i]._tur == "ConfirmBox" and gosterilen[i].text:find("1.3.38", 1, true) then sorular = sorular + 1 end end
+for i = n1_67 + 1, #gosterilen do if gosterilen[i]._tur == "ConfirmBox" and gosterilen[i].text:find("1.3.39", 1, true) then sorular = sorular + 1 end end
 kontrol(sorular == 1, "bir hafta geçince bir kez sordu (iki örnek açıkken bile)")
 kontrol(son("ConfirmBox").cancel_text == "Sonra", "sormadan kurmuyor")
 fm.settings:saveSetting("guncelleme_son_denetim", os.time() - 8 * 24 * 3600)
@@ -4554,9 +4564,7 @@ local gercekSocket78 = package.loaded["socket"]
 package.loaded["socket"] = package.preload["socket"]()
 local q78 ={ id = "960", soz = "Görsel paylaşım testi. " .. string.rep("Işıklı ılık çay, ", 30), kitap_id = "77", kitap_sayfasi = "7", zaman = 1700000000 }
 local function paylasimAyari(metin)
-  for _, it in ipairs(p:alintiGorunumMenusu()) do
-    if it.text == metin then it.callback() end
-  end
+  derinBul(p:alintiGorunumMenusu(), function(o) return o.text == metin end).callback()
 end
 -- Sunucuya gelen isteği taklit eden istemci: yanıtı toplar, kapanışı kaydeder
 local function istemci78()
@@ -4782,6 +4790,211 @@ end
 mod79.olustur = gercekOlustur79
 p.qrEkraniAc = nil   -- sarmalayıcıyı kaldır
 package.loaded["socket"] = gercekSocket79
+end)()
+
+print("80) Kart yerleşimi: kısaltma, küçülme, hizalama, filigran, GitHub satırı ve okuma kartı")
+;(function()
+  local TW80 = require("ui/widget/textwidget")
+  local eskiCiz80 = TW80.paintTo
+  local G80 = p.Gorsel
+  local kayit80
+  local function kaydet80(self, _bb, x, y)
+    if kayit80 then
+      kayit80[#kayit80 + 1] = { text = self.text, boy = self.face and self.face.size, x = x, y = y }
+    end
+  end
+  -- Kartı üretir ve çizilen her metni toplar. Dönüş: çizimler, yol, hata, kırpıldı
+  local function uret80(fn)
+    kayit80 = {}
+    TW80.paintTo = kaydet80
+    local ok, yol, hata, kirpildi = pcall(fn)
+    local cizim = kayit80
+    kayit80 = nil
+    TW80.paintTo = eskiCiz80
+    if not ok then error(yol) end
+    return cizim, yol, hata, kirpildi
+  end
+  -- Kart dışı sabit metinler (tırnak, kaynak, tarih, filigran, GitHub): alıntı satırlarını ayırmak için
+  local DISLAR = {
+    ["“"] = true, ["Kitap, s. 3"] = true, ["01.01.2027"] = true,
+    ["1000Kitap"] = true, ["github.com/kurabiyedelisi/binkitap.koplugin"] = true,
+  }
+  local function alintiSatirlari(cizim)
+    local liste = {}
+    for _, c in ipairs(cizim) do
+      if not DISLAR[c.text] then liste[#liste + 1] = c end
+    end
+    return liste
+  end
+  local function var(cizim, metin)
+    for _, c in ipairs(cizim) do
+      if c.text == metin then return true end
+    end
+    return false
+  end
+
+  -- a) kısa alıntı: en büyük yazı, tek satır, kırpma yok
+  local cizim, yol, _h, kirpildi = uret80(function()
+    return G80.kartYaz({ soz = "Kısa bir alıntı.", kitap = "Kitap", sayfa = "3", tarih = "01.01.2027" })
+  end)
+  local satirlar = alintiSatirlari(cizim)
+  kontrol(yol ~= nil and kirpildi == false, "kısa alıntı kırpılmadan üretildi")
+  kontrol(#satirlar == 1 and satirlar[1].text == "Kısa bir alıntı." and satirlar[1].boy == 54,
+    "kısa alıntı en büyük yazıyla tek satır")
+  kontrol(var(cizim, "Kitap, s. 3") and var(cizim, "01.01.2027"), "kaynak ve tarih satırları çizildi")
+
+  -- b) çok uzun alıntı: 1500 bayta kesilir, en küçük yazıda sığmazsa son satır "…" ile biter
+  local uzun = string.rep("Uzun bir cümle ve daha fazlası. ", 80)
+  cizim, yol, _h, kirpildi = uret80(function()
+    return G80.kartYaz({ soz = uzun, tarih = "01.01.2027" })
+  end)
+  satirlar = alintiSatirlari(cizim)
+  local hepsiSigar, hepsi30, enAlt, sonSatir = true, true, -1, nil
+  for _, c in ipairs(satirlar) do
+    if c.y + math.floor(c.boy * 1.4 + 0.5) > 230 + 740 then hepsiSigar = false end
+    if c.boy ~= 30 then hepsi30 = false end
+    if c.y > enAlt then enAlt, sonSatir = c.y, c end
+  end
+  kontrol(kirpildi == true and #satirlar > 0 and hepsiSigar, "uzun alıntı alana sığdırıldı ve kırpıldı")
+  kontrol(hepsi30 and sonSatir ~= nil and sonSatir.text:sub(-3) == "…", "en küçük yazıda son satır … ile bitiyor")
+
+  -- c) orta uzunluk: yazı küçülür ama metin eksiksiz kalır
+  local orta = string.rep("abcde ", 100)
+  cizim, yol, _h, kirpildi = uret80(function() return G80.kartYaz({ soz = orta }) end)
+  satirlar = alintiSatirlari(cizim)
+  local birlesik = {}
+  for _, c in ipairs(satirlar) do birlesik[#birlesik + 1] = c.text end
+  kontrol(kirpildi == false and satirlar[1] ~= nil and satirlar[1].boy == 34
+    and table.concat(birlesik, " ") == (orta:gsub("%s+$", "")),
+    "orta uzunlukta yazı küçülür, metin eksiksiz kalır")
+
+  -- d) hizalama: sol varsayılan, ortada her satır ortalanır
+  cizim = uret80(function() return G80.kartYaz({ soz = "Kısa bir alıntı." }) end)
+  kontrol(alintiSatirlari(cizim)[1].x == 110, "varsayılan hizalama sol")
+  cizim = uret80(function() return G80.kartYaz({ soz = "Kısa bir alıntı.", hizalama = "orta" }) end)
+  kontrol(alintiSatirlari(cizim)[1].x == 110 + math.floor((860 - 432) / 2), "ortalanmış satır doğru konumda")
+
+  -- e) filigran ve GitHub satırı: ikisi de isteğe bağlı
+  cizim = uret80(function() return G80.kartYaz({ soz = "Kısa.", filigran = true, github = true }) end)
+  kontrol(var(cizim, "1000Kitap") and var(cizim, "github.com/kurabiyedelisi/binkitap.koplugin"),
+    "filigran ve GitHub satırı açıkken çizildi")
+  cizim = uret80(function() return G80.kartYaz({ soz = "Kısa." }) end)
+  kontrol(not var(cizim, "1000Kitap") and not var(cizim, "github.com/kurabiyedelisi/binkitap.koplugin"),
+    "seçenekler kapalıyken çizilmedi")
+
+  -- f) okuma durumu kartı: etiket, başlık, yazar, yüzde, seri satırı
+  cizim, yol = uret80(function()
+    return G80.durumKartiYaz({ etiket = "ŞU AN OKUYORUM", baslik = "Dönüşüm", yazar = "Franz Kafka",
+      yuzde = 42, seri = "Kafka Seti · Şu an 2. kitap", tarih = "01.01.2027" })
+  end)
+  kontrol(yol ~= nil and var(cizim, "ŞU AN OKUYORUM") and var(cizim, "Dönüşüm") and var(cizim, "Franz Kafka")
+    and var(cizim, "42% okundu") and var(cizim, "Kafka Seti · Şu an 2. kitap"),
+    "okuma durumu kartında etiket, başlık, yazar, yüzde ve seri yazıldı")
+end)()
+
+print("81) Ayar grupları, yazar adı, GitHub satırı, çevrimdışı kayıt ve son okunan kitap")
+;(function()
+  -- Ayarlar iki gruba ayrılır
+  local m = p:alintiGorunumMenusu()
+  kontrol(#m == 2 and m[1].text == "Gösterim" and m[2].text == "Paylaşım", "ayarlar Gösterim ve Paylaşım grubunda")
+  kontrol(#m[1].sub_item_table == 7, "Gösterim grubunda 7 ayar")
+  local paylasim = m[2].sub_item_table
+  kontrol(#paylasim == 4 and paylasim[4].text == "Görsel kartı" and #paylasim[4].sub_item_table == 5,
+    "Paylaşım grubunda Görsel kartı alt menüsü (5 seçenek)")
+
+  -- Yazar adı: kitap bilgisinden çekilir ve ayrı bir alanda saklanır
+  local Api81 = p.Api
+  local eskiKB = Api81.kitapBilgisi
+  Api81.kitapBilgisi = function(_, id) return { adi = "Ad " .. id, yazar = "Yazar " .. id } end
+  local sonuc81
+  p:kitapAdlariniTamamla({ { kitap_id = "8801", soz = "a" } }, function(adlar, kalan, yazarlar)
+    sonuc81 = { adlar = adlar, kalan = kalan, yazarlar = yazarlar }
+  end)
+  calistir()
+  Api81.kitapBilgisi = eskiKB
+  kontrol(sonuc81 ~= nil and sonuc81.yazarlar["8801"] == "Yazar 8801" and sonuc81.adlar["8801"] == "Ad 8801",
+    "kitap yazarı da çekildi")
+  p:alintiKaydiYaz({ { id = "9101", soz = "Yazarlı alıntı", kitap_id = "8801", kitap_sayfasi = "1", zaman = 1700000000 } },
+    { ["8801"] = "Ad 8801" }, 0, { ["8801"] = "Yazar 8801" })
+  kontrol(p:alintiDepo().kitap_yazarlari["8801"] == "Yazar 8801", "yazar çevrimdışı depoya kaydedildi")
+
+  -- Kart çağrısını izle; paylaşımın telefona gitmesi devre dışı
+  local G81 = p.Gorsel
+  local eskiKart = G81.kartYaz
+  local sonArg
+  G81.kartYaz = function(a) sonArg = a; return eskiKart(a) end
+  p.gorselPaylasimBaslat = function() end
+  local function ayarAc(metin)
+    derinBul(p:alintiGorunumMenusu(), function(o) return o.text == metin end).callback()
+  end
+  local q81 = { soz = "Yazar testi", kitap_id = "8801", kitap_sayfasi = "4", zaman = 1700000000 }
+
+  ayarAc("Yazar adını göster")
+  p:alintiGorselPaylas(q81, false)
+  local kapaliYazar = sonArg.yazar
+  ayarAc("Yazar adını göster")
+  p:alintiGorselPaylas(q81, false)
+  local acikYazar = sonArg.yazar
+  kontrol(kapaliYazar == nil and acikYazar == "Yazar 8801", "yazar adı kapatılıp açılabiliyor")
+
+  ayarAc("GitHub adresi (küçük satır)")
+  p:alintiGorselPaylas(q81, false)
+  kontrol(sonArg.github == true and p:alintiDepo().gorunum.kart_github == true, "GitHub satırı ayarla açılır")
+  ayarAc("GitHub adresi (küçük satır)")
+
+  ayarAc("Hizalama: ortaya")
+  p:alintiGorselPaylas(q81, false)
+  kontrol(sonArg.hizalama == "orta", "hizalama ortaya alınır")
+  ayarAc("Hizalama: sola")
+
+  ayarAc("1000Kitap filigranı")
+  p:alintiGorselPaylas(q81, false)
+  kontrol(sonArg.filigran == true, "1000Kitap filigranı ayarla açılır")
+  ayarAc("1000Kitap filigranı")
+
+  G81.kartYaz = eskiKart
+
+  -- Gönderilen alıntı çevrimdışı depoya da yazılır
+  p:cevrimdisiAlintiKaydet({ tur = "alinti", kitap_id = "8801", soz = "Çevrimdışı kayıt", sayfa = "12", kitap_adi = "Ad 8801" },
+    { _sonuc = { id = 9911 } })
+  local kayit = p:alintiDepo().alintilar["9911"]
+  kontrol(kayit ~= nil and kayit.soz == "Çevrimdışı kayıt" and kayit.kitap_sayfasi == "12" and kayit.kitap_id == "8801",
+    "gönderilen alıntı çevrimdışı depoya yazıldı")
+  p:cevrimdisiAlintiKaydet({ tur = "alinti", kitap_id = "8801", soz = "Kimliksiz" }, {})
+  kontrol(p:alintiDepo().alintilar["s8801|Kimliksiz"] ~= nil, "sunucu kimliği yoksa yedek anahtarla kaydedildi")
+  p:cevrimdisiAlintiKaydet({ tur = "ozel_not", kitap_id = "8801", soz = "Not" }, { _sonuc = { id = 9912 } })
+  kontrol(p:alintiDepo().alintilar["9912"] == nil, "alıntı olmayan öğe çevrimdışı depoya yazılmadı")
+
+  -- Son okunan kitap: açık kitap yoksa sidecar'dan okunur; okuma kartları bu bilgiyle üretilir
+  local eskiUi = p.ui
+  local eskiLast = G_reader_settings:readSetting("lastfile")
+  p.ui = nil
+  YAN_DOSYALAR["/kobo/Kafka/Donusum.epub"] = {
+    doc_props = { title = "Dönüşüm", authors = "Franz Kafka", series = "Kafka Seti", series_index = 2 },
+    percent_finished = 0.42,
+  }
+  G_reader_settings:saveSetting("lastfile", "/kobo/Kafka/Donusum.epub")
+  local o = p:okumaDurumu()
+  kontrol(o ~= nil and o.baslik == "Dönüşüm" and o.yazar == "Franz Kafka" and math.abs(o.yuzde - 42) < 0.001
+    and o.seri == "Kafka Seti" and o.seri_sira == 2, "son okunan kitabın başlığı, yazarı, yüzdesi ve serisi okundu")
+
+  local G81d = p.Gorsel
+  local eskiDurum = G81d.durumKartiYaz
+  local durumArg
+  G81d.durumKartiYaz = function(a) durumArg = a; return eskiDurum(a) end
+  p.gorselPaylasimBaslat = function() end
+  p:okumaKartiPaylas("seri", false)
+  kontrol(durumArg ~= nil and durumArg.etiket == "MEVCUT SERİ" and durumArg.baslik == "Kafka Seti"
+    and durumArg.seri == "Şu an 2. kitap", "mevcut seri kartı doğru bilgiyle üretildi")
+  p:okumaKartiPaylas("okuyorum", true)
+  kontrol(durumArg.etiket == "ŞU AN OKUYORUM" and durumArg.baslik == "Dönüşüm" and durumArg.koyu == true
+    and durumArg.yuzde ~= nil, "şu kitap kartı doğru bilgiyle üretildi")
+
+  G81d.durumKartiYaz = eskiDurum
+  p.gorselPaylasimBaslat = nil
+  p.ui = eskiUi
+  G_reader_settings:saveSetting("lastfile", eskiLast)
+  YAN_DOSYALAR["/kobo/Kafka/Donusum.epub"] = nil
 end)()
 
 print(("\n%d hata"):format(hatalar))

@@ -3,6 +3,17 @@
 -- indirip boş bir ortamda okur, bu yüzden burada kod çalıştırılmaz.
 return {
     {
+        surum = "1.3.38",
+        maddeler = {
+            "Alıntı ayarları iki gruba ayrıldı: Gösterim (alıntının okuma ekranındaki görünümü) ve Paylaşım (QR, görsel ve görsel kartı seçenekleri).",
+            "Görsel kartında yazar adı artık isteğe bağlı; varsayılan açık. Paylaşım › Görsel kartı menüsünden kapatabilirsin.",
+            "Görsel kartına isteğe bağlı üç seçenek eklendi, hepsi varsayılan kapalı: yazıyı ortalama, küçük 1000Kitap filigranı ve en altta eklentinin GitHub adresi.",
+            "Çok uzun alıntılarda yazı küçülür. En küçük boyda da sığmazsa metnin sonuna … konur ve kart bunu belirtir.",
+            "Telefona gönderdiğin alıntılar artık çevrimdışı kayda da eklenir; kitap yazarları da kaydedilir. Bir sonraki kayıtta tekrar çekilmez.",
+            "Yeni: Okuma kartı paylaş. Şu kitabı okuyorum ya da mevcut seri kartı, ilerleme çubuğuyla birlikte görsel olarak telefona gönderilir. Seri bilgisi kitabın meta verisinden okunur.",
+        },
+    },
+    {
         surum = "1.3.37",
         maddeler = {
             "Alıntılar PDF olarak paylaşılabilir: kitabın ⋮ menüsündeki \"Tüm alıntılar · PDF\" ya da kayıtlı alıntılardaki en üst satır, alıntıları kitap kitap ve sayfa sırasıyla tek dosyada verir.",

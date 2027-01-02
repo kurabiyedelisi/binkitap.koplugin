@@ -1,6 +1,8 @@
--- 1000Kitap eklentisi: alıntıyı estetik bir PNG kartı olarak üretir ve telefona geçici bir bağlantıyla verir.
+-- 1000Kitap eklentisi: alıntıyı ve okuma durumunu estetik bir PNG kartı olarak üretir; telefona geçici bir bağlantıyla verir.
 -- QR yalnızca bağlantıyı taşır (kısa); görsel cihazdan telefona aynı Wi-Fi üzerinden iner.
 -- Sunucu tek bir rastgele adreste tek dosyayı sunar; indirilince ya da süre dolunca kapanır ve dosya silinir.
+local _ = require("gettext")
+local T = require("ffi/util").template
 local G = {}
 
 G.GENISLIK = 1080
@@ -8,8 +10,11 @@ G.YUKSEKLIK = 1350
 G.KENAR = 110
 G.PORTLAR = { 8765, 8766, 8767, 8768, 8769 }
 G.SURE = 120          -- saniye; kimse indirmezse bağlantı bu süreden sonra kapanır
-G.SOZ_EN_FAZLA = 700  -- bayt; kart sığsın diye bundan uzun alıntı kısaltılır
+G.SOZ_EN_FAZLA = 1500 -- bayt; bundan uzun alıntı önce kısaltılır (sonra yazı küçülür, sığmazsa sona "…" konur)
 G.METIN_YUKSEKLIGI = 740
+G.BASLIK_YUKSEKLIGI = 560 -- okuma kartında kitap ya da seri adının en çok kaplayacağı yükseklik
+G.BOYLAR = { 54, 46, 40, 34, 30 } -- ana metin için denenen yazı boyutları, büyükten küçüğe
+G.GITHUB_ADRESI = "github.com/kurabiyedelisi/binkitap.koplugin"
 
 --- Rastgele onaltılık dizi (adres için). /dev/urandom yoksa matematiksel rastgeleye düşer.
 local function rastgele(bayt)
@@ -35,70 +40,252 @@ local function utf8Kes(s, n)
     return s:sub(1, k) .. "…"
 end
 
-local function metinKutusu(metin, yazi, genislik, renk, zemin)
-    local TextBoxWidget = require("ui/widget/textboxwidget")
+--- Satır aralığı: yazı boyunun yaklaşık 1.4 katı.
+local function satirAraligi(boy)
+    return math.floor(boy * 1.4 + 0.5)
+end
+
+--- Metnin piksel genişliği (tek satır, sarmalama yok).
+local function genislikOlc(yuz, metin)
+    local RenderText = require("ui/rendertext")
+    return RenderText:sizeUtf8Text(0, 100000, yuz, metin, true).x
+end
+
+--- UTF-8 metni karakter listesine böler.
+local function karakterler(s)
+    local liste = {}
+    for ch in s:gmatch("[\1-\127\194-\244][\128-\191]*") do liste[#liste + 1] = ch end
+    return liste
+end
+
+--- Metni genişliğe göre satırlara böler; tek kelime sığmazsa karakter karakter böler.
+local function sarmala(metin, yuz, genislik)
+    local satirlar, satir = {}, ""
+    for kelime in metin:gmatch("%S+") do
+        local aday = satir == "" and kelime or (satir .. " " .. kelime)
+        if genislikOlc(yuz, aday) <= genislik then
+            satir = aday
+        else
+            if satir ~= "" then
+                satirlar[#satirlar + 1] = satir
+                satir = ""
+            end
+            if genislikOlc(yuz, kelime) <= genislik then
+                satir = kelime
+            else
+                local parca = ""
+                for _i, ch in ipairs(karakterler(kelime)) do
+                    if parca ~= "" and genislikOlc(yuz, parca .. ch) > genislik then
+                        satirlar[#satirlar + 1] = parca
+                        parca = ch
+                    else
+                        parca = parca .. ch
+                    end
+                end
+                satir = parca
+            end
+        end
+    end
+    if satir ~= "" then satirlar[#satirlar + 1] = satir end
+    return satirlar
+end
+
+--- Satırın sonunu, "…" ile birlikte genişliğe sığacak kadar keser.
+local function sonaNokta(satir, yuz, genislik)
+    local ch = karakterler(satir)
+    while #ch > 0 and genislikOlc(yuz, (table.concat(ch):gsub("%s+$", "")) .. "…") > genislik do
+        table.remove(ch)
+    end
+    return (table.concat(ch):gsub("%s+$", "")) .. "…"
+end
+
+--- Tek satırlık metin: sığmazsa sonundan kesilir.
+local function tekSatir(metin, yuz, genislik)
+    if genislikOlc(yuz, metin) <= genislik then return metin end
+    return sonaNokta(metin, yuz, genislik)
+end
+
+--- Kartın üzerine tek satır yazı çizer (kart zemini önceden doldurulmuş olmalı).
+local function yazi(bb, metin, boy, x, y, renk)
+    local TextWidget = require("ui/widget/textwidget")
     local Font = require("ui/font")
-    return TextBoxWidget:new{
-        text = metin,
-        face = Font:getFace("cfont", yazi),
-        width = genislik,
-        alignment = "left",
-        fgcolor = renk,
-        bgcolor = zemin,
-    }
+    local w = TextWidget:new{ text = metin, face = Font:getFace("cfont", boy), fgcolor = renk }
+    w:paintTo(bb, x, y)
+    if w.free then w:free() end
 end
 
-local function yukseklik(kutu)
-    local boyut = kutu.getSize and kutu:getSize()
-    return boyut and boyut.h or 0
+--- Metni, alana sığacak en büyük yazı boyuyla satırlara böler; en küçükte de sığmazsa son satırı "…" ile keser.
+--- Dönüş: {boy, yuz, aralik, satirlar, kirpildi}
+local function yerlestir(metin, genislik, yukseklik)
+    local Font = require("ui/font")
+    local boy, yuz, satirlar
+    for _, aday in ipairs(G.BOYLAR) do
+        boy = aday
+        yuz = Font:getFace("cfont", aday)
+        satirlar = sarmala(metin, yuz, genislik)
+        if #satirlar * satirAraligi(aday) <= yukseklik then break end
+    end
+    local aralik = satirAraligi(boy)
+    local azami = math.floor(yukseklik / aralik)
+    local kirpildi = false
+    if #satirlar > azami then
+        kirpildi = true
+        local kesik = {}
+        for i = 1, azami do kesik[i] = satirlar[i] end
+        kesik[azami] = sonaNokta(kesik[azami], yuz, genislik)
+        satirlar = kesik
+    end
+    return { boy = boy, yuz = yuz, aralik = aralik, satirlar = satirlar, kirpildi = kirpildi }
 end
 
---- Alıntı kartını PNG olarak önbelleğe yazar. p: soz, kitap, sayfa, tarih, koyu.
---- Dönüş: dosya yolu ya da nil, hata metni.
-function G.kartYaz(p)
-    local Blitbuffer = require("ffi/blitbuffer")
-    local DataStorage = require("datastorage")
-    local W, H, kenar = G.GENISLIK, G.YUKSEKLIK, G.KENAR
-    local koyu = p.koyu and true or false
-    local zemin = koyu and Blitbuffer.COLOR_BLACK or Blitbuffer.COLOR_WHITE
-    local ana = koyu and Blitbuffer.COLOR_WHITE or Blitbuffer.COLOR_BLACK
-    local soluk = Blitbuffer.COLOR_DARK_GRAY
-    local genislik = W - 2 * kenar
-    local soz = utf8Kes(tostring(p.soz or ""), G.SOZ_EN_FAZLA)
-
-    -- Metin, alana sığan en büyük yazı boyutuyla seçilir.
-    local secilen
-    for _, boy in ipairs({ 54, 46, 40, 34, 30 }) do
-        local kutu = metinKutusu(soz, boy, genislik, ana, zemin)
-        local h = yukseklik(kutu)
-        secilen = { kutu = kutu, h = h }
-        if h <= G.METIN_YUKSEKLIGI or boy == 30 then break end
-        if kutu.free then kutu:free() end
+--- Satırları çizer; ortala açıksa her satır genişlik içinde ortalanır.
+local function satirlariCiz(bb, yer, x0, y0, genislik, ortala, renk)
+    for i, satir in ipairs(yer.satirlar) do
+        local x = x0
+        if ortala then x = x0 + math.floor((genislik - genislikOlc(yer.yuz, satir)) / 2) end
+        yazi(bb, satir, yer.boy, x, y0 + (i - 1) * yer.aralik, renk)
     end
+end
 
-    local bb = Blitbuffer.new(W, H, Blitbuffer.TYPE_BB8)
-    bb:fill(zemin)
-    local tirnak = metinKutusu("“", 150, genislik, soluk, zemin)
-    tirnak:paintTo(bb, kenar, kenar - 30)
-    local ust = kenar + 120
-    secilen.kutu:paintTo(bb, kenar, ust)
-    local cizgiY = ust + secilen.h + 50
-    bb:paintRect(kenar, cizgiY, 120, 4, soluk)
+--- Tek satırlık yardımcı metin (kaynak, yazar, seri); ortala açıksa ortalanır.
+local function tekSatirCiz(bb, metin, boy, x0, y, genislik, ortala, renk)
+    local Font = require("ui/font")
+    local yuz = Font:getFace("cfont", boy)
+    local satir = tekSatir(metin, yuz, genislik)
+    local x = x0
+    if ortala then x = x0 + math.floor((genislik - genislikOlc(yuz, satir)) / 2) end
+    yazi(bb, satir, boy, x, y, renk)
+end
 
-    local kaynak = tostring(p.kitap or "")
-    if p.sayfa and p.sayfa ~= "" then kaynak = kaynak .. ", s. " .. tostring(p.sayfa) end
-    if kaynak ~= "" then
-        metinKutusu(kaynak, 34, genislik, ana, zemin):paintTo(bb, kenar, cizgiY + 40)
-    end
+--- Alt bilgi: tarih sol altta, isteğe bağlı 1000Kitap filigranı sağ altta.
+local function altBilgi(bb, p, W, H, kenar, soluk)
+    local Font = require("ui/font")
     if p.tarih and p.tarih ~= "" then
-        metinKutusu(tostring(p.tarih), 26, genislik, soluk, zemin):paintTo(bb, kenar, H - kenar - 30)
+        yazi(bb, tostring(p.tarih), 26, kenar, H - kenar - 30, soluk)
     end
+    if p.filigran then
+        local filigran = "1000Kitap"
+        local x = W - kenar - genislikOlc(Font:getFace("cfont", 26), filigran)
+        yazi(bb, filigran, 26, x, H - kenar - 30, soluk)
+    end
+    -- İsteğe bağlı küçük satır: eklentinin GitHub adresi, en altta ortalı.
+    if p.github then
+        local adres = G.GITHUB_ADRESI
+        local x = math.floor((W - genislikOlc(Font:getFace("cfont", 22), adres)) / 2)
+        yazi(bb, adres, 22, x, H - kenar + 10, soluk)
+    end
+end
 
+--- Hazırlanan kartı PNG olarak önbelleğe yazar. Dönüş: yol ya da nil, hata metni.
+local function pngYaz(bb)
+    local DataStorage = require("datastorage")
     local yol = DataStorage:getDataDir() .. "/cache/binkitap-" .. rastgele(8) .. ".png"
     local ok, hata = pcall(bb.writePNG, bb, yol)
     if bb.free then bb:free() end
     if not ok then return nil, tostring(hata) end
     return yol
+end
+
+--- Renk çifti: koyu ya da açık arka plana göre zemin, ana yazı ve soluk yazı.
+local function renkler(koyu)
+    local Blitbuffer = require("ffi/blitbuffer")
+    if koyu then
+        return Blitbuffer.COLOR_BLACK, Blitbuffer.COLOR_WHITE, Blitbuffer.COLOR_DARK_GRAY
+    end
+    return Blitbuffer.COLOR_WHITE, Blitbuffer.COLOR_BLACK, Blitbuffer.COLOR_DARK_GRAY
+end
+
+--- Alıntı kartını PNG olarak önbelleğe yazar.
+--- p: soz, kitap, yazar (isteğe bağlı), sayfa, tarih, koyu, hizalama ("sol" ya da "orta"), filigran.
+--- Dönüş: dosya yolu, nil, kirpildi (alıntı kısaltıldıysa) ya da nil, hata metni.
+function G.kartYaz(p)
+    local Blitbuffer = require("ffi/blitbuffer")
+    local Font = require("ui/font")
+    local W, H, kenar = G.GENISLIK, G.YUKSEKLIK, G.KENAR
+    local zemin, ana, soluk = renkler(p.koyu and true or false)
+    local genislik = W - 2 * kenar
+    local ortala = p.hizalama == "orta"
+
+    local metin = (tostring(p.soz or ""):gsub("%s+", " "))
+    local kirpildi = false
+    if #metin > G.SOZ_EN_FAZLA then
+        metin = utf8Kes(metin, G.SOZ_EN_FAZLA)
+        kirpildi = true
+    end
+    local yer = yerlestir(metin, genislik, G.METIN_YUKSEKLIGI)
+    if yer.kirpildi then kirpildi = true end
+
+    local bb = Blitbuffer.new(W, H, Blitbuffer.TYPE_BB8)
+    bb:fill(zemin)
+    yazi(bb, "“", 150, kenar, kenar - 30, soluk)
+    local ust = kenar + 120
+    satirlariCiz(bb, yer, kenar, ust, genislik, ortala, ana)
+    local cizgiY = ust + #yer.satirlar * yer.aralik + 50
+    bb:paintRect(kenar, cizgiY, 120, 4, soluk)
+
+    -- Kaynak satırı: "Kitap — Yazar, s. N"
+    local kaynak = tostring(p.kitap or "")
+    if p.yazar and p.yazar ~= "" then
+        kaynak = (kaynak ~= "" and (kaynak .. " — ") or "") .. tostring(p.yazar)
+    end
+    if p.sayfa and p.sayfa ~= "" then
+        kaynak = (kaynak ~= "" and (kaynak .. ", ") or "") .. "s. " .. tostring(p.sayfa)
+    end
+    if kaynak ~= "" then
+        tekSatirCiz(bb, kaynak, 34, kenar, cizgiY + 40, genislik, ortala, ana)
+    end
+    altBilgi(bb, p, W, H, kenar, soluk)
+
+    local yol, hata = pngYaz(bb)
+    if not yol then return nil, hata end
+    return yol, nil, kirpildi
+end
+
+--- Okuma durumu kartı: etiket, başlık (kitap ya da seri), yazar, ilerleme çubuğu ve isteğe bağlı seri satırı.
+--- p: etiket, baslik, yazar, yuzde (0-100), seri (metin), tarih, koyu, hizalama, filigran.
+--- Dönüş: dosya yolu, nil, kirpildi (başlık kısaltıldıysa) ya da nil, hata metni.
+function G.durumKartiYaz(p)
+    local Blitbuffer = require("ffi/blitbuffer")
+    local Font = require("ui/font")
+    local W, H, kenar = G.GENISLIK, G.YUKSEKLIK, G.KENAR
+    local zemin, ana, soluk = renkler(p.koyu and true or false)
+    local genislik = W - 2 * kenar
+    local ortala = p.hizalama == "orta"
+
+    local bb = Blitbuffer.new(W, H, Blitbuffer.TYPE_BB8)
+    bb:fill(zemin)
+    yazi(bb, tostring(p.etiket or ""), 30, kenar, kenar, soluk)
+
+    local baslik = (tostring(p.baslik or ""):gsub("%s+", " "))
+    local yer = yerlestir(baslik, genislik, G.BASLIK_YUKSEKLIGI)
+    local y = kenar + 80
+    satirlariCiz(bb, yer, kenar, y, genislik, ortala, ana)
+    y = y + #yer.satirlar * yer.aralik + 40
+
+    local yazar = tostring(p.yazar or "")
+    if yazar ~= "" then
+        tekSatirCiz(bb, yazar, 34, kenar, y, genislik, ortala, ana)
+        y = y + satirAraligi(34) + 50
+    end
+
+    if p.yuzde then
+        local yuzde = math.max(0, math.min(100, math.floor(tonumber(p.yuzde) + 0.5)))
+        bb:paintRect(kenar, y, genislik, 16, Blitbuffer.COLOR_LIGHT_GRAY)
+        bb:paintRect(kenar, y, math.floor(genislik * yuzde / 100), 16, ana)
+        y = y + 16 + 30
+        tekSatirCiz(bb, T(_("%1 okundu"), tostring(yuzde) .. "%"), 34, kenar, y, genislik, ortala, ana)
+        y = y + satirAraligi(34) + 50
+    end
+
+    local seri = tostring(p.seri or "")
+    if seri ~= "" then
+        tekSatirCiz(bb, seri, 34, kenar, y, genislik, ortala, soluk)
+    end
+    altBilgi(bb, p, W, H, kenar, soluk)
+
+    local yol, hata = pngYaz(bb)
+    if not yol then return nil, hata end
+    return yol, nil, yer.kirpildi
 end
 
 --- Cihazın yerel IP adresi. UDP soketi dış adrese "bağlanır" ama paket göndermez; yalnızca yerel adres okunur.

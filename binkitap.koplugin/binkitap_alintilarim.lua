@@ -13,6 +13,7 @@
 ]]
 
 local DataStorage = require("datastorage")
+local DocSettings = require("docsettings")
 local InfoMessage = require("ui/widget/infomessage")
 local LuaSettings = require("luasettings")
 local ButtonDialog = require("ui/widget/buttondialog")
@@ -43,6 +44,7 @@ local function depoAl()
     return {
         alintilar = a:readSetting("alintilar") or {},
         kitap_adlari = a:readSetting("kitap_adlari") or {},
+        kitap_yazarlari = a:readSetting("kitap_yazarlari") or {},
         favoriler = a:readSetting("favoriler") or {},
         gorunum = a:readSetting("gorunum") or {},
         kaydedildi = a:readSetting("kaydedildi"),
@@ -53,6 +55,7 @@ local function depoYaz(d)
     local a = ayar()
     a:saveSetting("alintilar", d.alintilar)
     a:saveSetting("kitap_adlari", d.kitap_adlari)
+    a:saveSetting("kitap_yazarlari", d.kitap_yazarlari or {})
     a:saveSetting("favoriler", d.favoriler)
     a:saveSetting("gorunum", d.gorunum)
     a:saveSetting("kaydedildi", d.kaydedildi)
@@ -71,6 +74,11 @@ local function gorunumAl(d)
     return {
         metin = g.metin == "bas" and "bas" or "tam",
         baslik = g.baslik == "alt" and "alt" or "ust",
+        -- Görsel kartı: yazar adı (varsayılan açık), hizalama (sol ya da ortalı), 1000Kitap filigranı (varsayılan kapalı).
+        kart_yazar = bayrak(g.kart_yazar, true),
+        kart_hizalama = g.kart_hizalama == "orta" and "orta" or "sol",
+        kart_filigran = bayrak(g.kart_filigran, false),
+        kart_github = bayrak(g.kart_github, false),
         -- Paylaş düğmesi: metin (QR), görsel ya da her seferinde sor.
         paylasim = (g.paylasim == "metin" or g.paylasim == "gorsel") and g.paylasim or "sor",
         bilgi = {
@@ -96,6 +104,13 @@ end
 
 local function kitapAdi(d, kitap_id)
     return d.kitap_adlari[kitap_id] or T(_("Adı bilinmeyen kitap (%1)"), kitap_id ~= "" and kitap_id or "?")
+end
+
+--- Kitabın yazarı; bilinmiyorsa ya da yoksa nil.
+local function kitapYazari(d, kitap_id)
+    local yazar = d.kitap_yazarlari and d.kitap_yazarlari[kitap_id]
+    if yazar and yazar ~= "" then return yazar end
+    return nil
 end
 
 local function idSirala(a, b)
@@ -152,33 +167,37 @@ return function(BinKitap)
         return depoAl()
     end
 
-    --- Adı bilinmeyen kitapların adlarını çeker. bitti(adlar, kalan): kalan = adı alınamayan kitap sayısı.
+    --- Adı ya da yazarı bilinmeyen kitapları çeker. bitti(adlar, kalan, yazarlar): kalan = alınamayan kitap sayısı.
+    --- Yazarı "" olan kitap, yazarı olmadığı için bir kez çekilmiş demektir; bir daha çekilmez.
     function BinKitap:kitapAdlariniTamamla(alintilar, bitti)
         local Y = BinKitap.YINELEME
-        local adlar = {}
-        for k, v in pairs(depoAl().kitap_adlari) do adlar[k] = v end
+        local d = depoAl()
+        local adlar, yazarlar = {}, {}
+        for k, v in pairs(d.kitap_adlari) do adlar[k] = v end
+        for k, v in pairs(d.kitap_yazarlari) do yazarlar[k] = v end
         local eksik, goru = {}, {}
         for _i, a in ipairs(alintilar) do
             local k = a.kitap_id or ""
-            if k ~= "" and not adlar[k] and not goru[k] then
+            if k ~= "" and not goru[k] and (not adlar[k] or yazarlar[k] == nil) then
                 goru[k] = true
                 eksik[#eksik + 1] = k
             end
         end
-        if #eksik == 0 then return bitti(adlar, 0) end
+        if #eksik == 0 then return bitti(adlar, 0, yazarlar) end
         local i, cozulen, durduruldu = 0, 0, false
         local adim
         adim = function()
             i = i + 1
             if i > #eksik or durduruldu then
-                return bitti(adlar, #eksik - cozulen)
+                return bitti(adlar, #eksik - cozulen, yazarlar)
             end
             if i % 10 == 1 then
-                UIManager:show(InfoMessage:new{ text = T(_("Kitap adları alınıyor: %1 / %2"), i, #eksik), timeout = 3 })
+                UIManager:show(InfoMessage:new{ text = T(_("Kitap bilgileri alınıyor: %1 / %2"), i, #eksik), timeout = 3 })
             end
             local bilgi, _hata, tur = Api:kitapBilgisi(eksik[i])
             if bilgi and bilgi.adi ~= "" then
                 adlar[eksik[i]] = bilgi.adi
+                yazarlar[eksik[i]] = bilgi.yazar or ""
                 cozulen = cozulen + 1
             elseif tur == "ag" then
                 durduruldu = true
@@ -189,7 +208,7 @@ return function(BinKitap)
     end
 
     --- Kaydı yazar. Yalnızca okuma tamamlanınca çağrılır; eski kayıt bu noktaya kadar değişmez.
-    function BinKitap:alintiKaydiYaz(alintilar, adlar, kalan)
+    function BinKitap:alintiKaydiYaz(alintilar, adlar, kalan, yazarlar)
         local kayit, sayi, kitaplar = {}, 0, {}
         for _i, a in ipairs(alintilar) do
             local kimlik = (a.id and a.id ~= "") and a.id or ("s" .. tostring(a.kitap_id or "") .. "|" .. tostring(a.soz or ""))
@@ -202,17 +221,21 @@ return function(BinKitap)
                 if (a.kitap_id or "") ~= "" then kitaplar[a.kitap_id] = true end
             end
         end
-        local temiz, kitapSayisi = {}, 0
+        local temiz, temizYazar, kitapSayisi = {}, {}, 0
         for k in pairs(kitaplar) do
             kitapSayisi = kitapSayisi + 1
             temiz[k] = adlar[k]
+            temizYazar[k] = (yazarlar or {})[k]
         end
         local mevcut = depoAl()
         local favori = {}
         for kimlik in pairs(mevcut.favoriler) do
             if kayit[kimlik] then favori[kimlik] = true end
         end
-        depoYaz({ alintilar = kayit, kitap_adlari = temiz, favoriler = favori, gorunum = mevcut.gorunum, kaydedildi = os.time() })
+        depoYaz({
+            alintilar = kayit, kitap_adlari = temiz, kitap_yazarlari = temizYazar,
+            favoriler = favori, gorunum = mevcut.gorunum, kaydedildi = os.time(),
+        })
         local mesaj = T(_("%1 alıntı, %2 kitap kaydedildi. Çevrimdışıyken \"Kayıtlı alıntılarım\"dan bakabilirsin."), sayi, kitapSayisi)
         if kalan > 0 then
             mesaj = mesaj .. "\n\n" .. T(_("%1 kitabın adı alınamadı; sonra tekrar kaydedince tamamlanır."), kalan)
@@ -235,8 +258,8 @@ return function(BinKitap)
                     end
                     return self:hataGoster(T(_("Alıntılar okunamadı: %1\n\nÖnceki kayıt olduğu gibi duruyor."), hata))
                 end
-                self:kitapAdlariniTamamla(alintilar, function(adlar, kalan)
-                    self:alintiKaydiYaz(alintilar, adlar, kalan)
+                self:kitapAdlariniTamamla(alintilar, function(adlar, kalan, yazarlar)
+                    self:alintiKaydiYaz(alintilar, adlar, kalan, yazarlar)
                 end)
             end, _("Alıntılar kaydediliyor…"))
         end)
@@ -527,17 +550,129 @@ return function(BinKitap)
             return UIManager:show(InfoMessage:new{ text = _("Görsel modülü yüklenemedi."), timeout = 6 })
         end
         local d = depoAl()
-        local yol, hata = BinKitap.Gorsel.kartYaz({
+        local g = gorunumAl(d)
+        local yol, hata, kirpildi = BinKitap.Gorsel.kartYaz({
             soz = q.soz,
             kitap = kitapAdi(d, q.kitap_id),
+            yazar = g.kart_yazar and kitapYazari(d, q.kitap_id) or nil,
             sayfa = q.kitap_sayfasi,
             tarih = zamanMetni(q.zaman),
             koyu = koyu,
+            hizalama = g.kart_hizalama,
+            filigran = g.kart_filigran,
+            github = g.kart_github,
         })
         if not yol then
             return UIManager:show(InfoMessage:new{ text = T(_("Görsel hazırlanamadı: %1"), tostring(hata)), timeout = 8 })
         end
+        self:gorselPaylasimBaslat(yol, kirpildi)
+    end
+
+    --- Okunan kitabın bilgileri: açık kitap ya da son okunan kitap. Dönüş: tablo ya da nil (kitap yoksa).
+    function BinKitap:okumaDurumu()
+        local props, yuzde, yol
+        if self.ui and self.ui.document then
+            local doc = self.ui.document
+            yol = doc.file
+            props = self.ui.doc_props or (doc.getProps and doc:getProps()) or {}
+            local ds = self.ui.doc_settings
+            yuzde = ds and tonumber(ds:readSetting("percent_finished"))
+        else
+            yol = G_reader_settings and G_reader_settings:readSetting("lastfile")
+            if not yol or not DocSettings:hasSidecarFile(yol) then return nil end
+            local ds = DocSettings:open(yol)
+            props = ds:readSetting("doc_props") or {}
+            yuzde = tonumber(ds:readSetting("percent_finished"))
+        end
+        local baslik = props.display_title or props.title
+        if not baslik or baslik == "" then
+            baslik = (tostring(yol or ""):match("([^/]+)$") or ""):gsub("%.[^.]+$", "")
+        end
+        local yazar = props.authors and (tostring(props.authors):gsub("\n", ", ")) or nil
+        local seri = props.series and tostring(props.series) or nil
+        if seri == "" then seri = nil end
+        return {
+            baslik = baslik,
+            yazar = (yazar and yazar ~= "") and yazar or nil,
+            yuzde = yuzde and yuzde * 100 or nil,
+            seri = seri,
+            seri_sira = props.series_index,
+        }
+    end
+
+    --- Okuma kartı: tür "okuyorum" (şu kitap) ya da "seri" (mevcut seri). Kartı üretip telefona verir.
+    function BinKitap:okumaKartiPaylas(tur, koyu)
+        if not BinKitap.Gorsel then
+            return UIManager:show(InfoMessage:new{ text = _("Görsel modülü yüklenemedi."), timeout = 6 })
+        end
+        local o = self:okumaDurumu()
+        if not o then
+            return UIManager:show(InfoMessage:new{ text = _("Okunan bir kitap bulunamadı. Bir kitap aç ya da son okuduğun kitap olsun."), timeout = 6 })
+        end
+        local g = gorunumAl(depoAl())
+        local p = {
+            tarih = os.date("%d.%m.%Y"),
+            koyu = koyu,
+            hizalama = g.kart_hizalama,
+            filigran = g.kart_filigran,
+            github = g.kart_github,
+            yazar = g.kart_yazar and o.yazar or nil,
+            yuzde = o.yuzde,
+        }
+        if tur == "seri" then
+            if not o.seri then
+                return UIManager:show(InfoMessage:new{ text = _("Bu kitabın seri bilgisi yok. Seri, kitabın meta verisinden okunur."), timeout = 6 })
+            end
+            local sira = o.seri_sira and tonumber(o.seri_sira)
+            p.etiket = _("MEVCUT SERİ")
+            p.baslik = o.seri
+            p.seri = sira and T(_("Şu an %1. kitap"), string.format("%g", sira)) or nil
+        else
+            p.etiket = _("ŞU AN OKUYORUM")
+            p.baslik = o.baslik
+            p.seri = o.seri and T(_("%1 serisi"), o.seri) or nil
+        end
+        local yol, hata = BinKitap.Gorsel.durumKartiYaz(p)
+        if not yol then
+            return UIManager:show(InfoMessage:new{ text = T(_("Görsel hazırlanamadı: %1"), tostring(hata)), timeout = 8 })
+        end
         self:gorselPaylasimBaslat(yol)
+    end
+
+    --- Arka plan seçtirir (açık ya da koyu), sonra cevabı bitti(koyu) ile geri verir.
+    function BinKitap:arkaPlanSor(bitti)
+        local dlg
+        local function kapat() UIManager:close(dlg) end
+        dlg = ButtonDialog:new{
+            title = _("Arka plan"),
+            buttons = {
+                { { text = _("Açık"), callback = function() kapat(); bitti(false) end },
+                  { text = _("Koyu"), callback = function() kapat(); bitti(true) end } },
+                { { text = _("Vazgeç"), callback = kapat } },
+            },
+        }
+        UIManager:show(dlg)
+    end
+
+    --- Okuma kartı menüsü: önce tür (şu kitap ya da mevcut seri), sonra arka plan sorulur.
+    function BinKitap:okumaKartiSor()
+        local dlg
+        local function kapat() UIManager:close(dlg) end
+        local function tur(t)
+            return function()
+                kapat()
+                self:arkaPlanSor(function(koyu) self:okumaKartiPaylas(t, koyu) end)
+            end
+        end
+        dlg = ButtonDialog:new{
+            title = _("Okuma kartı"),
+            buttons = {
+                { { text = _("Şu kitabı okuyorum"), callback = tur("okuyorum") } },
+                { { text = _("Mevcut seri"), callback = tur("seri") } },
+                { { text = _("Vazgeç"), callback = kapat } },
+            },
+        }
+        UIManager:show(dlg)
     end
 
     --- Alıntıları tek PDF dosyasına yazar (kitap kitap, sayfa sırasıyla) ve telefona geçici bağlantıyla verir.
@@ -593,13 +728,17 @@ return function(BinKitap)
     end
 
     --- Görseli (PNG) telefona geçici bağlantıyla verir.
-    function BinKitap:gorselPaylasimBaslat(yol)
+    function BinKitap:gorselPaylasimBaslat(yol, kirpildi)
+        local ipucu = _("Telefonun kamerasıyla okut; açılan bağlantıdan görseli indir. Telefon bu cihazla aynı Wi‑Fi'de olmalı. Kapatınca bağlantı geçersiz olur.")
+        if kirpildi then
+            ipucu = ipucu .. "\n\n" .. _("Alıntı görselde kısaltıldı (sonuna … kondu). Tam metin için \"Metin (QR)\" seçeneğini kullan.")
+        end
         return self:dosyaPaylasimBaslat(yol, {
             icerik = "image/png",
             indirmeAdi = "alinti.png",
             uzanti = ".png",
             baslik = _("Alıntı görseli"),
-            ipucu = _("Telefonun kamerasıyla okut; açılan bağlantıdan görseli indir. Telefon bu cihazla aynı Wi‑Fi'de olmalı. Kapatınca bağlantı geçersiz olur."),
+            ipucu = ipucu,
             indirildi = _("Görsel telefona indirildi."),
         })
     end
@@ -791,7 +930,16 @@ return function(BinKitap)
                 callback = function() gorunumDegistir(function(g) g.bilgi[anahtar] = not g.bilgi[anahtar] end) end,
             }
         end
-        return {
+        local function bayrakOnay(anahtar, metin)
+            return {
+                text = metin,
+                keep_menu_open = true,
+                checked_func = function() return gorunumAl(depoAl())[anahtar] end,
+                callback = function() gorunumDegistir(function(g) g[anahtar] = not g[anahtar] end) end,
+            }
+        end
+        -- Gösterim: alıntının okuma ekranında nasıl göründüğü.
+        local gosterim = {
             secim("metin", "tam", _("Alıntının tamamı")),
             secim("metin", "bas", _("Sadece başı (devamı düğmeyle)")),
             onay("kitap", _("Kitap adını göster")),
@@ -799,10 +947,50 @@ return function(BinKitap)
             onay("tarih", _("Tarihi göster")),
             secim("baslik", "ust", _("Bilgi satırı metnin üstünde")),
             secim("baslik", "alt", _("Bilgi satırı metnin altında")),
+        }
+        -- Görsel kartı: yalnızca PNG kartında geçen seçenekler (hepsi isteğe bağlı).
+        local kart = {
+            bayrakOnay("kart_yazar", _("Yazar adını göster")),
+            secim("kart_hizalama", "sol", _("Hizalama: sola")),
+            secim("kart_hizalama", "orta", _("Hizalama: ortaya")),
+            bayrakOnay("kart_filigran", _("1000Kitap filigranı")),
+            bayrakOnay("kart_github", _("GitHub adresi (küçük satır)")),
+        }
+        -- Paylaşım: alıntının nasıl telefona gideceği ve kartın görünümü.
+        local paylasim = {
             secim("paylasim", "metin", _("Paylaşım: metin (QR)")),
             secim("paylasim", "gorsel", _("Paylaşım: görsel")),
             secim("paylasim", "sor", _("Paylaşım: her seferinde sor")),
+            { text = _("Görsel kartı"), keep_menu_open = true, sub_item_table = kart },
         }
+        return {
+            { text = _("Gösterim"), sub_item_table = gosterim },
+            { text = _("Paylaşım"), sub_item_table = paylasim },
+        }
+    end
+
+    --- Gönderilen alıntıyı çevrimdışı depoya da yazar; bir sonraki okumada yeniden çekilmesi gerekmez.
+    --- Sunucu kimliği varsa o kullanılır; yoksa "Alıntılarımı kaydet" ile aynı yedek anahtar.
+    function BinKitap:cevrimdisiAlintiKaydet(oge, sonuc)
+        if type(oge) ~= "table" or oge.tur ~= "alinti" or not oge.soz or oge.soz == "" then return end
+        local kitapId = oge.kitap_id and tostring(oge.kitap_id) or ""
+        if kitapId == "" then return end
+        local sunucuKimlik = type(sonuc) == "table" and type(sonuc._sonuc) == "table" and sonuc._sonuc.id or nil
+        local kimlik = (sunucuKimlik and tostring(sunucuKimlik) ~= "") and tostring(sunucuKimlik)
+            or ("s" .. kitapId .. "|" .. tostring(oge.soz))
+        local d = depoAl()
+        local onceki = d.alintilar[kimlik]
+        d.alintilar[kimlik] = {
+            id = kimlik,
+            soz = oge.soz,
+            kitap_id = kitapId,
+            kitap_sayfasi = oge.sayfa and tostring(oge.sayfa) or "",
+            zaman = (onceki and onceki.zaman) or os.time(),
+        }
+        if oge.kitap_adi and oge.kitap_adi ~= "" and not d.kitap_adlari[kitapId] then
+            d.kitap_adlari[kitapId] = oge.kitap_adi
+        end
+        depoYaz(d)
     end
 
     --- Alıntıları kitap kitap metin dosyası olarak yazar. Klasör: ana klasördeki binkitap-alintilar.
